@@ -301,17 +301,18 @@ export const heroBlockType = defineType({
   preview: {
     select: {
       title: 'heading.title',
+      layout: 'layout',
       media: 'image',
     },
 
-    prepare({title, media}) {
+    prepare({title, layout, media}) {
       const headingTitle = portableTextToPlainText(title)
+      const layoutLabel =
+        layout === 'split-35-65' ? 'Split 35 / 65' : layout === 'split' ? 'Split' : 'Default'
 
       return {
         title: headingTitle || 'Untitled Hero',
-
-        subtitle: 'Hero',
-
+        subtitle: `Hero · ${layoutLabel}`,
         media,
       }
     },

@@ -71,9 +71,15 @@ export const metricsBlockType = defineType({
     prepare({title, metrics, variant}) {
       const name = portableTextToPlainText(title)
       const count = Array.isArray(metrics) ? metrics.length : 0
+      const variants: Record<string, string> = {
+        default: 'Default',
+        cards: 'Cards',
+        divided: 'Divided',
+      }
+      const appearance = typeof variant === 'string' ? (variants[variant] ?? variant) : 'Default'
       return {
         title: name || 'Metrics / Statistics',
-        subtitle: `${count} metric${count === 1 ? '' : 's'} · ${variant ?? 'default'}`,
+        subtitle: `Metrics · ${appearance} · ${count} metric${count === 1 ? '' : 's'}`,
       }
     },
   },

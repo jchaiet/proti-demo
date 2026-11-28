@@ -1,4 +1,4 @@
-# Getting started with Proti (v0.6.0 developer workflow)
+# Getting started with Proti (current developer workflow)
 
 Proti is a Next.js Web + Sanity Studio starter powered by Mino UI. **Web and Studio are separate apps in one pnpm workspace**. Follow the path that matches your task:
 
@@ -10,9 +10,11 @@ For implementation details see [Architecture](ARCHITECTURE.md), [Components / Mi
 ## Prerequisites
 
 - Node **24.19.0** and pnpm **10.34.1** (the versions used by the starter's validated setup), plus Git.
-- The versioned Mino UI package archive referenced by `web/package.json` (`file:mino-ui-0.0.3.tgz` in the supplied Web source); it must be present in `web/` for install and CI. Do not replace it with an unrelated published package.
+- The versioned Mino UI package archive referenced by `web/package.json` (`file:mino-ui-0.0.6.tgz` in the v0.7.0 release); it must be present in `web/` for install and CI. Do not replace it with an unrelated published package.
 - An existing Sanity project and dataset, or permission to create them in Sanity. Proti does **not** provision Sanity accounts, projects, or API tokens.
 - Chromium for Playwright and a compatible Chrome/Chromium executable for Lighthouse when running the browser and performance suites.
+
+Proti uses **one workspace lockfile at the repository root** (`pnpm-lock.yaml`). Do not create or commit a second `web/pnpm-lock.yaml`: a stale nested lockfile can cause Vercel to install a different Mino UI version than the workspace uses. When updating Mino, replace the versioned tarball reference in `web/package.json`, run `pnpm install --no-frozen-lockfile` from the repository root, and commit the new tarball and root lockfile with the manifest.
 
 ## Path A — Work on an existing configured Proti site
 

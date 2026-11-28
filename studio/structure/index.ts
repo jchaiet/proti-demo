@@ -16,6 +16,7 @@ import TransferIcon from '@sanity/icons/Transfer'
 import TagsIcon from '@sanity/icons/Tags'
 import RobotIcon from '@sanity/icons/Robot'
 
+import {singletonListTitle} from '../lib/blockPreview'
 import {authorSiteList} from './authorSection'
 import {blogSiteList} from './blogSection'
 import {modalSiteList} from './modalSection'
@@ -993,15 +994,9 @@ function localeSingletons(
         .items(
           sortedSingletons.map((singleton) => {
             const singletonId = cleanId(singleton._id)
-            const subtitle = [singleton.componentType, singleton.key].filter(Boolean).join(' • ')
-
             return S.documentListItem()
               .id(`singleton-${structureId(singletonId)}`)
-              .title(
-                subtitle
-                  ? `${singleton.title ?? 'Untitled Singleton'} • ${subtitle}`
-                  : (singleton.title ?? 'Untitled Singleton'),
-              )
+              .title(singletonListTitle(singleton))
               .schemaType('singleton')
               .icon(DocumentIcon)
               .child(() => singletonPane(S, context, singletonId, siteId, locale))

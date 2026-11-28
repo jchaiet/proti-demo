@@ -2,7 +2,7 @@
 
 The canonical schema registry is `studio/schemaTypes/index.ts`. Document types live in `studio/schemaTypes/documents/`, reusable blocks in `blocks/`, UI objects in `objects/`, and form field definitions in `forms/`.
 
-**v0.4.0 setup note:** New v0.4 projects first seed a Site (optionally minimal default-locale Home/navigation) using `pnpm proti:seed --starter-content`; published Site domains must include `localhost` for local/CI routing as well as the live hostname. See [Project Initialization](PROJECT_INITIALIZATION.md).
+**Setup note:** New v0.4 projects first seed a Site (optionally minimal default-locale Home/navigation) using `pnpm proti:seed --starter-content`; published Site domains must include `localhost` for local/CI routing as well as the live hostname. See [Project Initialization](PROJECT_INITIALIZATION.md).
 
 ## Core documents
 
@@ -25,9 +25,13 @@ The canonical schema registry is `studio/schemaTypes/index.ts`. Document types l
 
 Pages are listed by Site, Locale, and hierarchy. A homepage is marked with `isHomepage`; other pages use a URL Segment with an optional parent. The actual path is composed from parent segments, so the child `widget` under `products` becomes `/products/widget` in the default locale. See [Translations](TRANSLATIONS.md) for prefixes.
 
-The Page schema currently offers Hero, Carousel, Accordion, Content, Tabs, Form, Grid, Document List, and Singleton Reference sections. Blog sections include Content, Rich Text, Carousel, Accordion, Tabs, Grid, Form, Document List, Poll, and Singleton Reference (the precise allowed list is defined in each document schema).
+The Page schema offers **Hero, Carousel, Accordion, Content, Notice / Callout, Metrics / Statistics, Tabs, Form, Grid, Document List, and Singleton Reference** sections. Blogs offer **Content, Notice, Metrics, Rich Text, Carousel, Accordion, Tabs, Grid, Form, Document List, Poll, and Singleton Reference**. Reusable Singletons also support Notice and Metrics; Modal content supports Notice (but not Metrics in the v0.7.0 schema). The exact available lists are defined in each document schema, not assumed to be identical.
 
 Use descriptive semantic headings. `studio/schemaTypes/validation/headingQuality.ts` validates page/blog heading quality and uses the Portable Text heading levels (H1–H6), rather than inferring an HTML level from which block the editor selected.
+
+## Form visibility rules
+
+Eligible Form fields and Fieldsets can carry an optional `visibilityCondition` referencing an earlier, enabled, unconditional Select, Radio Group, or Checkbox by its submitted **Field Name**. Operators are `equals`, `notEquals`, and `contains` (multiple Select). Rules can target a later step or a nested Fieldset; only one condition per target is supported. Invalid configuration is rejected by Studio validation and the server's published-form checks. Hidden answers are cleared by the client and discarded on the server; requiredness applies only to visible fields. See [Components](COMPONENTS.md) for the implementation contract and [Editor Guide](EDITOR_GUIDE.md) for authoring steps.
 
 ## Blog editorial data
 

@@ -287,7 +287,8 @@ export const formBlockType = defineType({
       title: 'Steps',
       type: 'array',
 
-      description: 'Add and order the steps in this guided form.',
+      description:
+        'Add at least two steps. A conditional field may depend on an eligible trigger in an earlier step, but not a later step.',
 
       hidden: ({parent}) => parent?.formMode !== 'stepped',
 
@@ -359,7 +360,7 @@ export const formBlockType = defineType({
       type: 'array',
 
       description:
-        'Add and order the fields in this single-page form. File Upload is unavailable without a storage adapter; legacy entries must be disabled or removed.',
+        'Add fields in display order. To conditionally show a field or Fieldset, first add its controlling Select, Radio Group, or Checkbox earlier in the form. File Upload remains unavailable without a storage adapter.',
 
       hidden: ({parent}) => parent?.formMode === 'stepped',
 
@@ -565,12 +566,11 @@ export const formBlockType = defineType({
       const previewItems = isStepped ? steps : fields
       const count = Array.isArray(previewItems) ? previewItems.length : 0
       const itemLabel = isStepped ? 'step' : 'field'
+      const modeLabel = isStepped ? 'Multi-step' : 'Single-page'
 
       return {
         title: headingTitle || 'Form',
-
-        subtitle: `${count} ${itemLabel}${count === 1 ? '' : 's'}`,
-
+        subtitle: `Form · ${modeLabel} · ${count} ${itemLabel}${count === 1 ? '' : 's'}`,
         media,
       }
     },

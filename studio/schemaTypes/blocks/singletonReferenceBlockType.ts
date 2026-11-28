@@ -1,20 +1,8 @@
 import {defineField, defineType} from 'sanity'
 
+import {singletonPreviewDetails} from '../../lib/blockPreview'
 import {siteLocaleReferenceFilter} from '../validation/referenceFilters'
 import {validateSingletonReference} from '../validation/singletonReferences'
-
-const BLOCK_LABELS: Record<string, string> = {
-  accordionBlock: 'Accordion',
-  carouselBlock: 'Carousel',
-  contentBlock: 'Content Block',
-  documentListBlock: 'Document List',
-  formBlock: 'Form',
-  gridBlock: 'Grid',
-  heroBlock: 'Hero',
-  pollBlock: 'Poll',
-  richTextBlock: 'Rich Text',
-  tabsBlock: 'Tabs',
-}
 
 export const singletonReferenceBlockType = defineType({
   name: 'singletonReferenceBlock',
@@ -29,7 +17,7 @@ export const singletonReferenceBlockType = defineType({
       title: 'Singleton',
       type: 'reference',
       description:
-        'Reusable component instance. Updating the referenced Singleton updates every Page or Blog that uses it.',
+        'Choose a reusable component from this Site and Locale. Editing that Singleton updates every Page or Blog that references it. Open Singletons → Used On to review its placements before editing.',
       to: [{type: 'singleton'}],
       options: {
         disableNew: true,
@@ -44,14 +32,16 @@ export const singletonReferenceBlockType = defineType({
       title: 'singleton.title',
       key: 'singleton.key',
       componentType: 'singleton.component.0._type',
+      locale: 'singleton.locale',
     },
 
-    prepare({title, key, componentType}) {
-      const componentLabel = BLOCK_LABELS[componentType] ?? componentType ?? 'Component'
-
+    prepare({title, key, componentType, locale}) {
       return {
-        title: title || 'Untitled Singleton',
-        subtitle: [componentLabel, key].filter(Boolean).join(' • '),
+        title: title || key || 'Choose a Singleton',
+        subtitle:
+          title || key
+            ? `Reusable · ${singletonPreviewDetails({componentType, locale, key}) || 'Component'}`
+            : 'Reusable content · Select a Singleton',
       }
     },
   },

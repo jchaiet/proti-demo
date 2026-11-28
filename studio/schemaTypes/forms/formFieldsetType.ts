@@ -72,7 +72,7 @@ export const formFieldsetType = defineType({
       title: 'Fields',
       type: 'array',
       description:
-        'File Upload is currently unavailable; legacy entries must be disabled or removed.',
+        'These fields appear together. If the Fieldset has a visibility rule, all nested fields are hidden when it does not match. File Upload remains unavailable.',
 
       of: [
         defineArrayMember({

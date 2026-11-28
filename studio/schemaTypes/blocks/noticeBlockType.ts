@@ -77,7 +77,15 @@ export const noticeBlockType = defineType({
     select: {title: 'heading.title', description: 'heading.description', variant: 'variant'},
     prepare({title, description, variant}) {
       const label = portableTextToPlainText(title) || portableTextToPlainText(description)
-      return {title: label || 'Notice / Callout', subtitle: `Notice · ${variant ?? 'neutral'}`}
+      const variants: Record<string, string> = {
+        neutral: 'Neutral',
+        info: 'Information',
+        success: 'Success',
+        warning: 'Warning',
+        promotion: 'Promotion',
+      }
+      const appearance = typeof variant === 'string' ? (variants[variant] ?? variant) : 'Neutral'
+      return {title: label || 'Notice / Callout', subtitle: `Notice · ${appearance}`}
     },
   },
 })

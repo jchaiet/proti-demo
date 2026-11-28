@@ -284,14 +284,14 @@ export function validateFormVisibilityConditions(fields: unknown): true | string
       return `Visibility Condition for “${label}” is invalid.`
     }
     const {sourceField, operator, value} = condition as Record<string, unknown>
-    if (
-      typeof sourceField !== 'string' ||
-      !sourceField.trim() ||
-      typeof value !== 'string' ||
-      !value.trim() ||
-      !['equals', 'notEquals', 'contains'].includes(String(operator))
-    ) {
-      return `Visibility Condition for “${label}” needs a trigger name, valid operator, and option value.`
+    if (typeof sourceField !== 'string' || !sourceField.trim()) {
+      return `Visibility Condition for “${label}”: select an earlier eligible Trigger Field.`
+    }
+    if (!['equals', 'notEquals', 'contains'].includes(String(operator))) {
+      return `Visibility Condition for “${label}”: select a valid Match Rule.`
+    }
+    if (typeof value !== 'string' || !value.trim()) {
+      return `Visibility Condition for “${label}”: choose an enabled Matching Option Value from the trigger.`
     }
     const trigger = recognized.get(sourceField.toLowerCase())
     if (!trigger || trigger.field.name !== sourceField || trigger.index >= index) {
