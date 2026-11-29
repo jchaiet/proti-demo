@@ -2,6 +2,28 @@
 
 All notable Proti baseline changes are recorded here.
 
+## v0.8.0 — Reusable Content Workflows & Studio Authoring
+
+### Added
+
+- Singleton **Used On** review for referencing Pages/Blogs, including draft-first deduplication and cross-Site/Locale indicators.
+- Modal **Used On** review for references from Pages, Blogs, Header Navigation, Singletons, and other Modals.
+- Scoped Modal creation defaults and non-blocking reference-assignment warnings.
+- Shared active-destination validation for Internal Page, External URL, Email, Phone, and Anchor navigation links.
+- README release-target and Mino archive checks in the v0.8.0 documentation drift audit.
+
+### Improved
+
+- Modal CTA and Header/Dropdown/Mega Menu/Footer/Social link previews, including unresolved-reference guidance.
+- Editor and content-model documentation for reusable reference workflows and navigation authoring.
+- Developer/release documentation consistency for v0.8.0.
+
+### Compatibility / Regression
+
+- Preserved existing stored content/reference formats and legacy Header navigation behavior; no Sanity content migration or public Web API change is required.
+- Preserved independently versioned Mino UI 0.0.6; no component dependency upgrade is part of this release.
+- Batch 3C and `pnpm verify:all` passed before release preparation (developer-reported). Final release-commit regression, production builds, CI, deployment smoke and tagging remain release gates.
+
 ## v0.7.0 — Page Builder Expansion, Conditional Forms and Search Efficiency
 
 ### Added

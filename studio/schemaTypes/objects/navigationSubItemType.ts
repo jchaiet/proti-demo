@@ -1,6 +1,10 @@
 import {defineField, defineType} from 'sanity'
 
 import {validateRequiredLink} from '../validation/linkDestination'
+import {
+  describeSelectedNavigationLink,
+  navigationLinkPreviewSelection,
+} from './navigationLinkPreview'
 
 export const navigationSubItemType = defineType({
   name: 'navigationSubItem',
@@ -50,12 +54,19 @@ export const navigationSubItemType = defineType({
       title: 'label',
       description: 'description',
       badge: 'badge',
+      ...navigationLinkPreviewSelection,
     },
 
-    prepare({title, description, badge}) {
+    prepare({title, description, badge, ...selected}) {
       return {
         title: title ?? 'Untitled Navigation Item',
-        subtitle: [description, badge ? `Badge: ${badge}` : undefined].filter(Boolean).join(' • '),
+        subtitle: [
+          describeSelectedNavigationLink(selected),
+          description,
+          badge ? `Badge: ${badge}` : undefined,
+        ]
+          .filter(Boolean)
+          .join(' • '),
       }
     },
   },

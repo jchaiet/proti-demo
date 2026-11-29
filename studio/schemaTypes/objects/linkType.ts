@@ -3,6 +3,7 @@ import {defineField, defineType} from 'sanity'
 import {validateInternalPageLink} from '../validation/internalPageLink'
 import {siteLocaleReferenceFilter} from '../validation/referenceFilters'
 import {validateWebUrl} from '../validation/webUrls'
+import {describeNavigationLink} from './navigationLinkPreview'
 
 export const linkType = defineType({
   name: 'link',
@@ -165,54 +166,27 @@ export const linkType = defineType({
     select: {
       type: 'type',
       internalTitle: 'internalPage.title',
+      internalRef: 'internalPage._ref',
       externalUrl: 'externalUrl',
       email: 'email',
       phone: 'phone',
       anchor: 'anchor',
     },
 
-    prepare({type, internalTitle, externalUrl, email, phone, anchor}) {
-      switch (type) {
-        case 'internal':
-          return {
-            title: internalTitle || 'Internal Page',
-            subtitle: 'Internal Link',
-          }
+    prepare({type, internalTitle, internalRef, externalUrl, email, phone, anchor}) {
+      const destination = describeNavigationLink({
+        type,
+        internalTitle,
+        internalRef,
+        externalUrl,
+        email,
+        phone,
+        anchor,
+      })
 
-        case 'external':
-          return {
-            title: externalUrl || 'External URL',
-            subtitle: 'External Link',
-          }
-
-        case 'email':
-          return {
-            title: email || 'Email',
-            subtitle: 'Email Link',
-          }
-
-        case 'phone':
-          return {
-            title: phone || 'Phone',
-            subtitle: 'Phone Link',
-          }
-
-        case 'anchor':
-          return {
-            title: anchor ? `#${anchor}` : 'Anchor',
-            subtitle: 'Anchor Link',
-          }
-
-        case 'none':
-          return {
-            title: 'Legacy No Link',
-            subtitle: 'Select a current Link Type to replace this legacy value.',
-          }
-
-        default:
-          return {
-            title: 'Select Link Destination',
-          }
+      return {
+        title: destination,
+        subtitle: type === 'none' ? 'Legacy Link' : type ? 'Link Destination' : 'Not configured',
       }
     },
   },

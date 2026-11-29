@@ -1,15 +1,18 @@
-# Developer commands (Proti v0.6.0)
+# Developer commands (Proti)
 
 Run these shortcuts from the **monorepo root**. They orchestrate existing `pnpm`
 commands; they do not replace the Web/Studio scripts or existing GitHub Actions.
 
-| Command                   | Runs                                                                                                                               | When to use                                 |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| `pnpm proti:commands`     | Prints command reference                                                                                                           | Discover available workflows                |
-| `pnpm verify:quick`       | Offline environment preflight, root tooling tests, Web lint/typecheck/unit tests, Studio unit tests, performance-runner unit tests | Before a normal pull request                |
-| `pnpm verify:fixtures`    | Fixture-enabled production Web build, Chromium desktop/mobile visual, accessibility and Grid image-layout tests                    | After UI, accessibility, or fixture changes |
-| `pnpm verify:performance` | Fixture-enabled production Web build, desktop/mobile Lighthouse budgets                                                            | After performance-related changes           |
-| `pnpm verify:all`         | All quick checks, **one** fixture-enabled build, then browser checks and Lighthouse                                                | Before release or a large merge             |
+| Command                   | Runs                                                                                                                                                | When to use                                    |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `pnpm proti:blocks:check` | Offline Studio → Web block wiring check (read-only; also part of `verify:quick`)                                                                    | After adding or modifying a Page Builder block |
+| `pnpm proti:commands`     | Prints command reference                                                                                                                            | Discover available workflows                   |
+| `pnpm verify:quick`       | Offline environment preflight, block contracts, root tooling tests, Web lint/typecheck/unit tests, Studio unit tests, performance-runner unit tests | Before a normal pull request                   |
+| `pnpm verify:fixtures`    | Fixture-enabled production Web build, Chromium desktop/mobile visual, accessibility and Grid image-layout tests                                     | After UI, accessibility, or fixture changes    |
+| `pnpm verify:performance` | Fixture-enabled production Web build, desktop/mobile Lighthouse budgets                                                                             | After performance-related changes              |
+| `pnpm verify:all`         | All quick checks, **one** fixture-enabled build, then browser checks and Lighthouse                                                                 | Before release or a large merge                |
+
+The block wiring command checks registrations, CMS unions/mappers, renderers, and GROQ fragment inclusion without querying Sanity; it does not replace field-level mapping and UI tests. See [Components](COMPONENTS.md).
 
 The root `pnpm test:proti:dx` command checks new-project onboarding and the safety of these workflows using disposable projects (also included in `pnpm verify:quick`). See [DX Regression](DX_REGRESSION.md).
 

@@ -256,7 +256,7 @@ export const tabsBlockType = defineType({
       return {
         title: headingTitle || 'Tabs',
 
-        subtitle: `${count} tab${count === 1 ? '' : 's'}`,
+        subtitle: `Tabs · ${count} tab${count === 1 ? '' : 's'}`,
       }
     },
   },

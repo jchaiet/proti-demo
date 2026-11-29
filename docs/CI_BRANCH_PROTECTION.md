@@ -163,7 +163,7 @@ Keep local development aligned with CI. A root `.nvmrc` containing `24.19.0` is 
 
 ## pnpm Workspace Cache
 
-CI uses the root workspace lockfile:
+CI uses the **single root workspace lockfile**. Do not retain a separate `web/pnpm-lock.yaml` alongside it; Vercel with Root Directory `web` may select that stale nested lockfile instead:
 
 ```yaml
 cache: pnpm
@@ -177,7 +177,7 @@ A first-run message such as `pnpm cache is not found` is normal.
 Web currently consumes:
 
 ```text
-web/mino-ui-0.0.3.tgz
+web/mino-ui-0.0.6.tgz
 ```
 
 When Mino changes, bump its version and create a **new versioned tarball filename**; do not silently replace bytes behind an existing committed version. Update Web's tarball reference and the root lockfile:

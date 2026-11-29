@@ -1,6 +1,7 @@
 import {defineArrayMember, defineField, defineType} from 'sanity'
 
 import {TaxonomyFilterPickerInput} from '../../components/inputs/TaxonomyFilterPickerInput'
+import {portableTextToPlainText} from '../../lib/portableText'
 
 import {
   validateDocumentListTaxonomyFilterGroups,
@@ -63,7 +64,7 @@ export const documentListBlockType = defineType({
       type: 'string',
 
       description:
-        'Choose where list items come from: manually authored cards or dynamically loaded content.',
+        'Manual Selection: create and order cards in Studio. Dynamic: load published content by type and taxonomy. Switching modes preserves the other mode’s saved configuration.',
 
       initialValue: 'manual',
 
@@ -93,7 +94,8 @@ export const documentListBlockType = defineType({
       title: 'Documents',
       type: 'array',
 
-      description: 'Manually select and order the items that should appear in this document list.',
+      description:
+        'Create and order the cards shown in Manual Selection mode. These cards are not used when Dynamic mode is active.',
 
       hidden: ({parent}) => parent?.sourceMode === 'dynamic',
 
@@ -136,7 +138,7 @@ export const documentListBlockType = defineType({
       type: 'array',
 
       description:
-        'Choose which types of content are eligible to appear in this list. Select all available types for a site-wide search.',
+        'Dynamic mode only: choose eligible content types. This controls which documents can appear; visitor-facing filter controls are configured separately under Search & Filters.',
 
       hidden: ({parent}) => parent?.sourceMode !== 'dynamic',
 
@@ -194,7 +196,7 @@ export const documentListBlockType = defineType({
       type: 'array',
 
       description:
-        'Optionally restrict dynamic results to content assigned to specific taxonomy terms.',
+        'Optional dynamic content scope: only documents tagged with these terms are eligible. This is separate from visitor-selectable Taxonomy Filter Groups.',
 
       hidden: ({parent}) => parent?.sourceMode !== 'dynamic',
 
@@ -294,7 +296,8 @@ export const documentListBlockType = defineType({
       title: 'Initial Sort',
       type: 'string',
 
-      description: 'Controls the initial order of dynamically loaded content.',
+      description:
+        'Default order of dynamically loaded results before a visitor changes sorting. To show a sort picker to visitors, enable Sorting separately.',
 
       initialValue: 'newest',
 
@@ -346,7 +349,7 @@ export const documentListBlockType = defineType({
       type: 'number',
 
       description:
-        'Maximum number shown before a visitor searches. Search queries use the full selected content scope.',
+        'Maximum dynamic results loaded before a visitor searches (1–200). Searches use the full eligible content scope; Items Per Page controls how many are displayed at once.',
 
       initialValue: 50,
 
@@ -446,7 +449,8 @@ export const documentListBlockType = defineType({
       title: 'Enable Search',
       type: 'boolean',
 
-      description: 'Allow visitors to search within the content available to this Document List.',
+      description:
+        'Show a search box above this list. Manual mode searches authored cards; Dynamic mode searches eligible published content.',
 
       initialValue: true,
     }),
@@ -502,7 +506,8 @@ export const documentListBlockType = defineType({
       title: 'Enable Filters',
       type: 'boolean',
 
-      description: 'Show visitor-facing filtering controls for this Document List.',
+      description:
+        'Show filter controls visitors can select. This does not restrict the underlying Dynamic content scope unless a visitor selects a filter.',
 
       initialValue: false,
     }),
@@ -568,7 +573,8 @@ export const documentListBlockType = defineType({
       title: 'Filter Options',
       type: 'array',
 
-      description: 'Define filters visitors can use. Use "all" as the value for an All option.',
+      description:
+        'Configure visitor-facing filter choices. Use the value "all" for an All option. Dynamic taxonomy facets can be configured separately below.',
 
       hidden: ({parent}) => !parent?.enableFilters,
 
@@ -833,7 +839,8 @@ export const documentListBlockType = defineType({
       title: 'Enable Sorting',
       type: 'boolean',
 
-      description: 'Allow visitors to change the order of the displayed results.',
+      description:
+        'Show a visitor-facing sort picker. This is separate from the Dynamic Initial Sort setting.',
 
       initialValue: false,
     }),
@@ -1024,6 +1031,8 @@ export const documentListBlockType = defineType({
       title: 'Enable Pagination',
       type: 'boolean',
 
+      description: 'Allow visitors to load additional results, using the page size below.',
+
       initialValue: true,
     }),
 
@@ -1032,6 +1041,8 @@ export const documentListBlockType = defineType({
       group: 'sortingPagination',
       title: 'Items Per Page',
       type: 'number',
+
+      description: 'Number of items shown initially and added per page when Pagination is enabled.',
 
       initialValue: 9,
 
@@ -1091,14 +1102,16 @@ export const documentListBlockType = defineType({
 
   preview: {
     select: {
+      headingTitle: 'heading.title',
       sourceMode: 'sourceMode',
       documents: 'documents',
       dynamicContentTypes: 'dynamicContentTypes',
       dynamicTaxonomy: 'dynamicTaxonomy',
     },
 
-    prepare({sourceMode, documents, dynamicContentTypes, dynamicTaxonomy}) {
+    prepare({headingTitle, sourceMode, documents, dynamicContentTypes, dynamicTaxonomy}) {
       const mode = sourceMode || 'manual'
+      const title = portableTextToPlainText(headingTitle) || 'Document List'
 
       if (mode === 'dynamic') {
         const types = Array.isArray(dynamicContentTypes) ? dynamicContentTypes : []
@@ -1113,7 +1126,7 @@ export const documentListBlockType = defineType({
             : ''
 
         return {
-          title: 'Document List',
+          title,
           subtitle: `Dynamic · ${typeLabel}${taxonomyLabel}`,
         }
       }
@@ -1121,7 +1134,7 @@ export const documentListBlockType = defineType({
       const count = Array.isArray(documents) ? documents.length : 0
 
       return {
-        title: 'Document List',
+        title,
         subtitle: `Manual · ${count} item${count === 1 ? '' : 's'}`,
       }
     },

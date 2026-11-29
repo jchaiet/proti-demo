@@ -1,6 +1,7 @@
 import {defineField} from 'sanity'
 
 import {validateSubmittedFieldName} from './validation'
+import {FormVisibilityConditionField} from '../../components/inputs/FormVisibilityConditionField'
 
 export const formFieldNameField = () =>
   defineField({
@@ -87,8 +88,9 @@ export const formFieldSizeField = (name = 'size', title = 'Size') =>
 export const formFieldVisibilityConditionField = () =>
   defineField({
     name: 'visibilityCondition',
-    title: 'Show This Field When…',
+    title: 'Conditional Visibility',
     type: 'formVisibilityCondition',
     description:
-      'Show this field only when an earlier Select, Radio Group, or Checkbox matches the configured submitted option value.',
+      'Show this field only when an earlier enabled Select, Radio Group, or Checkbox matches. Hidden fields are not required or submitted.',
+    components: {field: FormVisibilityConditionField},
   })

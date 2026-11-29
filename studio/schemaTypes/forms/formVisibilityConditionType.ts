@@ -1,11 +1,15 @@
 import {defineField, defineType} from 'sanity'
 
 import {validateNonBlankText} from './validation'
+import {
+  FormVisibilityOptionValueInput,
+  FormVisibilityTriggerInput,
+} from '../../components/inputs/FormVisibilityConditionInputs'
 
 /**
  * One visibility condition per field. Source names refer to earlier, unconditional
  * select/radio/checkbox fields in the same form (including earlier steps).
- * See docs/CONDITIONAL_FORMS.md for the staged rollout and operator semantics.
+ * See docs/EDITOR_GUIDE.md for the editor workflow and operator semantics.
  */
 export const formVisibilityConditionType = defineType({
   name: 'formVisibilityCondition',
@@ -14,17 +18,22 @@ export const formVisibilityConditionType = defineType({
   fields: [
     defineField({
       name: 'sourceField',
-      title: 'Trigger Field Name',
+      title: 'Trigger Field',
       type: 'string',
       description:
-        'Use the exact Field Name of an earlier, unconditional Select, Radio Group, or Checkbox in this form. For stepped forms, it can be in an earlier step.',
+        'Choose an earlier enabled Select, Radio Group, or Checkbox. A trigger cannot itself be conditional, including when inside a conditional Fieldset.',
+      components: {input: FormVisibilityTriggerInput},
       validation: (Rule) =>
-        Rule.required().custom((value) => validateNonBlankText(value, 'Trigger Field Name')),
+        Rule.required()
+          .error('Select an earlier enabled Select, Radio Group, or Checkbox.')
+          .custom((value) => validateNonBlankText(value, 'Trigger Field')),
     }),
     defineField({
       name: 'operator',
       title: 'Match Rule',
       type: 'string',
+      description:
+        'Equals / Does Not Equal compare a single selected option. Contains Selection is required for a Select that allows multiple selections.',
       initialValue: 'equals',
       options: {
         list: [
@@ -37,12 +46,15 @@ export const formVisibilityConditionType = defineType({
     }),
     defineField({
       name: 'value',
-      title: 'Option Value',
+      title: 'Matching Option Value',
       type: 'string',
       description:
-        'Enter the exact submitted option value (not its label). For Checkbox, use its Submitted Value, usually "on".',
+        'Choose an enabled option from the trigger. The condition compares submitted values, not option labels (Checkbox defaults to "on").',
+      components: {input: FormVisibilityOptionValueInput},
       validation: (Rule) =>
-        Rule.required().custom((value) => validateNonBlankText(value, 'Option Value')),
+        Rule.required()
+          .error('Choose an enabled option from the selected trigger field.')
+          .custom((value) => validateNonBlankText(value, 'Matching Option Value')),
     }),
   ],
   preview: {

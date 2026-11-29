@@ -75,7 +75,7 @@ Studio editor fields / schema
 - **Mino UI** owns reusable presentational primitives and visual interactions. Prefer extending Mino when the change benefits other sites; use Proti wrappers for CMS-specific adaptation. Keep tokens and shared `sectionHeading`, `blockStyles`, and `ctaGroup` contracts consistent.
 - **Fixture pages** under `web/src/app/visual-fixtures/` render production adapters with CMS-shaped **version-controlled** data under `web/src/visual-fixtures/`. They require `PROTI_VISUAL_FIXTURES=1` **at build time**. A normal production build must return 404 on those routes.
 
-The concrete walk-through for extending Accordion and registering a new block is in [Components](COMPONENTS.md).
+The concrete walk-through for extending Accordion and registering a new block is in [Components](COMPONENTS.md). A read-only `pnpm proti:blocks:check` audit verifies Studio block registration, allowed document types, Web CMS types/mappers/renderers, and GROQ fragment inclusion; it runs automatically within `pnpm verify:quick`. It cannot validate the complete projected field shape or Mino props, so retain TypeScript and unit/fixture tests.
 
 ## Adding a new page template or public route
 

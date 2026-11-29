@@ -31,6 +31,7 @@ function step(label, args, env = {}) {
 
 const quick = [
   step("Offline environment preflight", ["proti:env:check"]),
+  step("Studio/Web block contract check", ["proti:blocks:check"]),
   step("Proti initializer and tooling tests", ["test:proti"]),
   step("Web lint", ["--dir", "web", "lint"]),
   step("Web typecheck", ["--dir", "web", "typecheck"]),
@@ -133,7 +134,7 @@ export function runPlan(
 
 const help = `Proti developer verification (run from repository root)
 
-  pnpm verify:quick         Offline env check, root/Web/Studio tests, lint, typecheck
+  pnpm verify:quick         Offline env, block contracts, root/Web/Studio tests, lint, typecheck
   pnpm verify:fixtures      Fixture build + Chromium visual, a11y, Grid layout checks
   pnpm verify:performance   Fixture build + desktop/mobile Lighthouse budgets
   pnpm verify:all           Quick + one fixture build + browser checks + Lighthouse

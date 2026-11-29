@@ -54,6 +54,8 @@ test("fresh clone uses generic defaults and language-region locales", async () =
       "A fresh clone must not prefill a real Sanity project ID.",
     );
 
+    assert.match(result.stdout, /pnpm install --frozen-lockfile/);
+    assert.match(result.stdout, /pnpm proti:env:check/);
     assert.match(result.stdout, /pnpm proti:seed --starter-content/);
 
     assert.match(result.stdout, /pnpm proti:check/);
@@ -424,6 +426,87 @@ test("rerunning the initializer reuses local values and preserves secrets", asyn
     assert.match(rewrittenEnv, /SANITY_API_WRITE_TOKEN=write-token/);
 
     assert.match(rewrittenEnv, /SANITY_REVALIDATE_SECRET=revalidate-secret/);
+  } finally {
+    await removeTempRepo(repo);
+  }
+});
+
+test("reinitialization updates owned dotenv keys without discarding integration settings", async () => {
+  const repo = await createTempRepo();
+  try {
+    await copyScript(INIT_SCRIPT, repo, "proti-init.mjs");
+    const first = await runNode({
+      cwd: repo,
+      script: "scripts/proti-init.mjs",
+      input: scriptedInput(["", "", "abc123", ...Array(10).fill("")]),
+    });
+    assert.equal(first.code, 0, first.stderr);
+
+    const webPath = path.join(repo, "web", ".env.local");
+    const studioPath = path.join(repo, "studio", ".env.local");
+    const web = (await fs.readFile(webPath, "utf8"))
+      .replace("NEXT_SANITY_PROJECT_ID=abc123", "NEXT_SANITY_PROJECT_ID=stale")
+      .replace(/^NEXT_SANITY_DATASET=.*\n/m, "")
+      .concat(
+        [
+          "# Custom integrations configured by the developer",
+          `FORM_WEBHOOK_DESTINATIONS='[{"id":"primary","url":"https://hooks.example.com"}]'`,
+          "POLL_ALLOWED_ORIGINS=https://site.example.com",
+          "NEXT_SANITY_PROJECT_ID=duplicate-should-disappear",
+          "",
+        ].join("\n"),
+      );
+    const studio = (await fs.readFile(studioPath, "utf8")).concat(
+      [
+        "# Keep this custom Studio setting",
+        "CUSTOM_STUDIO_SETTING=do-not-remove",
+        "SANITY_STUDIO_PREVIEW_URL=http://localhost:3999",
+        "SANITY_STUDIO_DATASET=duplicate-should-disappear",
+        "",
+      ].join("\n"),
+    );
+    await fs.writeFile(webPath, web);
+    await fs.writeFile(studioPath, studio);
+
+    const second = await runNode({
+      cwd: repo,
+      script: "scripts/proti-init.mjs",
+      input: scriptedInput(["", "", "xyz678", ...Array(10).fill("")]),
+    });
+    assert.equal(second.code, 0, second.stderr);
+
+    const webAfter = await fs.readFile(webPath, "utf8");
+    const studioAfter = await fs.readFile(studioPath, "utf8");
+    assert.match(webAfter, /# Custom integrations configured by the developer/);
+    assert.match(webAfter, /FORM_WEBHOOK_DESTINATIONS=.*hooks\.example\.com/);
+    assert.match(webAfter, /POLL_ALLOWED_ORIGINS=https:\/\/site\.example\.com/);
+    assert.match(webAfter, /^NEXT_SANITY_DATASET=production$/m);
+    assert.match(webAfter, /^NEXT_SANITY_PROJECT_ID=xyz678$/m);
+    assert.equal(
+      (webAfter.match(/^NEXT_SANITY_PROJECT_ID=/gm) ?? []).length,
+      1,
+    );
+    assert.doesNotMatch(webAfter, /duplicate-should-disappear/);
+
+    assert.match(studioAfter, /# Keep this custom Studio setting/);
+    assert.match(studioAfter, /CUSTOM_STUDIO_SETTING=do-not-remove/);
+    assert.match(studioAfter, /^SANITY_STUDIO_PROJECT_ID=xyz678$/m);
+    assert.equal(
+      (studioAfter.match(/^SANITY_STUDIO_DATASET=/gm) ?? []).length,
+      1,
+    );
+    assert.doesNotMatch(studioAfter, /^SANITY_STUDIO_PREVIEW_URL=/m);
+    assert.doesNotMatch(studioAfter, /duplicate-should-disappear/);
+
+    // A subsequent rerun should be content-idempotent, including comments.
+    const third = await runNode({
+      cwd: repo,
+      script: "scripts/proti-init.mjs",
+      input: scriptedInput(Array(13).fill("")),
+    });
+    assert.equal(third.code, 0, third.stderr);
+    assert.equal(await fs.readFile(webPath, "utf8"), webAfter);
+    assert.equal(await fs.readFile(studioPath, "utf8"), studioAfter);
   } finally {
     await removeTempRepo(repo);
   }

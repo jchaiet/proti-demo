@@ -6,19 +6,21 @@ Editors author sections in Sanity; the Web app queries content, maps it to compo
 
 ## Current block catalogue
 
-| Block               | Editorial purpose                                               | Web mapping/rendering                                        |
-| ------------------- | --------------------------------------------------------------- | ------------------------------------------------------------ |
-| Hero                | Prominent heading/media/CTA section; multiple layouts/alignment | `hero.ts` / `BlockRenderer/Hero.tsx`                         |
-| Content             | Content + optional media with default/split layouts             | `content.ts` / `Content.tsx`                                 |
-| Carousel            | Repeated slide/card experiences                                 | `carousel.ts` / `Carousel.tsx`                               |
-| Accordion           | Expand/collapse content groups                                  | `accordion.ts` / `Accordion.tsx`                             |
-| Tabs                | Tabbed content                                                  | `tabs.tsx` / `Tabs.tsx`                                      |
-| Grid                | Layout for card or image items, optionally split                | `grid.tsx` / `Grid.tsx`                                      |
-| Form                | Editor-configurable input fields and form layouts               | `form.tsx` / `Form.tsx`                                      |
-| Document List       | Curated or dynamic content with search/filter/sort/paging       | `document-list.ts` / `DocumentList.tsx`                      |
-| Rich Text           | Portable Text body sections                                     | `rich-text.tsx` / `RichText.tsx`                             |
-| Poll                | Interactive question and vote behavior                          | `poll.ts` / `Poll.tsx`                                       |
-| Singleton Reference | Include reusable authored content                               | `studio/.../singletonReferenceBlockType.ts`; `BlockRenderer` |
+| Block               | Editorial purpose                                                  | Web mapping/rendering                                        |
+| ------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ |
+| Hero                | Prominent heading/media/CTA section; multiple layouts/alignment    | `hero.ts` / `BlockRenderer/Hero.tsx`                         |
+| Content             | Content + optional media with default/split layouts                | `content.ts` / `Content.tsx`                                 |
+| Carousel            | Repeated slide/card experiences                                    | `carousel.ts` / `Carousel.tsx`                               |
+| Accordion           | Expand/collapse content groups                                     | `accordion.ts` / `Accordion.tsx`                             |
+| Tabs                | Tabbed content                                                     | `tabs.tsx` / `Tabs.tsx`                                      |
+| Grid                | Layout for card or image items, optionally split                   | `grid.tsx` / `Grid.tsx`                                      |
+| Form                | Editor-configurable forms, including conditional fields/Fieldsets  | `form.tsx` / `Form.tsx`                                      |
+| Document List       | Curated or dynamic content with search/filter/sort/paging          | `document-list.ts` / `DocumentList.tsx`                      |
+| Notice              | Persistent informational, warning, success or promotional callouts | `notice.tsx` / `Notice.tsx`                                  |
+| Metrics             | Static statistics in default, card, or divided layouts             | `metrics.tsx` / `Metrics.tsx`                                |
+| Rich Text           | Portable Text body sections                                        | `rich-text.tsx` / `RichText.tsx`                             |
+| Poll                | Interactive question and vote behavior                             | `poll.ts` / `Poll.tsx`                                       |
+| Singleton Reference | Include reusable authored content                                  | `studio/.../singletonReferenceBlockType.ts`; `BlockRenderer` |
 
 Not every document allows every block: consult `studio/schemaTypes/documents/pageType.ts` and `blogType.ts`. The registry is `studio/schemaTypes/index.ts`.
 
@@ -46,7 +48,7 @@ Each visitor Filter Group specifies its title, single/multiple selection, allowe
 
 ## Mino UI versus Proti ownership
 
-Proti imports UI components using package subpaths such as `mino-ui/blocks/AccordionBlock`. Its Web dependencies declare the **versioned local Mino archive** (`web/mino-ui-0.0.3.tgz` in the supplied source), and `web/src/app/globals.css` imports `mino-ui/tokens` before local overrides. A Mino package update must include the correctly versioned tarball, `web/package.json`/lockfile changes as needed, and both focused and visual regression tests.
+Proti imports UI components using package subpaths such as `mino-ui/blocks/AccordionBlock`. Its Web dependencies declare the **versioned local Mino archive** (`web/mino-ui-0.0.6.tgz` as shipped in v0.7.0), and `web/src/app/globals.css` imports `mino-ui/tokens` before local overrides. A Mino package update must include the correctly versioned tarball, `web/package.json` and the **single root** `pnpm-lock.yaml` updates as needed, and both focused and visual regression tests.
 
 **Prefer Mino UI** for shared styling, layout and interaction fixes that should carry across sites. **Prefer Proti** for mapping Sanity field values, fallback handling, server-side data, and site-specific wrappers. For example, `web/src/components/BlockRenderer/Accordion.tsx` is a thin adapter for Mino's `AccordionBlock`; `web/src/cms/mappers/blocks/accordion.ts` maps stored Sanity items to Mino's `AccordionBlockProps`. Don't fork a Mino component merely to expose another editor control.
 
@@ -63,55 +65,44 @@ This is a trace through **existing source**, not a request to add a second Accor
 
 For a **new** field, follow that same chain. Where a field changes layout/interaction, confirm Mino's prop type supports it before adding the editor option. Maintain backwards-compatible defaults for existing documents and do not silently rename stored fields.
 
-## New block checklist: a simple Notice block
+## Shipped blocks: Notice and Metrics (v0.7.0)
 
-This is a **worked implementation plan**, not a ready-made feature in Proti. A basic `noticeBlock` (with `title` and `body`) would need these exact registration points:
+**Notice / Callout (`noticeBlock`)** is a persistent page section, not a toast or live alert. Add it to a Page, Blog, Singleton, or supported Modal content. Use **Content** (shared `sectionHeading`) for a title and/or description; at least one must be provided. Select **Appearance** (Neutral, Information, Success, Warning, or Promotion), optional decorative icon, Content Alignment, optional CTA Group, and shared Block Styles. Warnings must explain their meaning in text; an icon alone isn't sufficient. The icon has no special alert semantics. For editor steps, see [Editor Guide](EDITOR_GUIDE.md).
 
-| Step | Source location                                                                       | Required change                                                                                                                                                                             |
-| ---- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | `studio/schemaTypes/blocks/noticeBlockType.ts`                                        | Define `name: 'noticeBlock'`, `type: 'object'`, text fields, validation and editor preview. Reuse `blockStyles` if appropriate.                                                             |
-| 2    | `studio/schemaTypes/index.ts`                                                         | Import and register the new `noticeBlockType`.                                                                                                                                              |
-| 3    | `studio/schemaTypes/documents/pageType.ts`, `blogType.ts`, `singletonType.ts`         | Add an `of: [defineArrayMember({type: 'noticeBlock'})]` entry only for document types that should allow Notices. These documents currently have **different** supported block lists.        |
-| 4    | `web/src/sanity/fragments/blocks/notice.ts` + `blocks/index.ts`                       | Define/export `NOTICE_BLOCK_FRAGMENT` with the projected fields. Import it into the relevant page/blog/modal/singleton queries; query `sections[]` must retain `_key` and `_type`.          |
-| 5    | `web/src/cms/types/blocks/notice.ts`, `blocks/index.ts`, `web/src/cms/types/block.ts` | Add `CmsNoticeBlock` (`_type: 'noticeBlock'`, `_key`, optional authored fields), re-export it and extend the `CmsReusableBlockData` union.                                                  |
-| 6    | `web/src/cms/mappers/blocks/notice.ts` + `index.ts`                                   | Map CMS values to display props, including defaults and portable-text conversion if the schema uses rich text.                                                                              |
-| 7    | `web/src/components/BlockRenderer/Notice.tsx` + `index.tsx`                           | Implement or wrap the UI, then register a `case 'noticeBlock'` with `<BlockStyles key={block._key} config={block.styles}>` around it. Use Mino for reusable UI when possible.               |
-| 8    | Tests + fixture                                                                       | Add Sanity validation and mapper/renderer tests, a CMS-shaped fixture and gated route, and update the fixture Playwright suite and baseline inventory/CI list when adding a new screenshot. |
+**Metrics / Statistics (`metricsBlock`)** is available on Pages, Blogs, and reusable Singletons. Use an optional Section Heading, choose **Default**, **Cards**, or **Divided** Appearance, and set 2, 3 or 4 Desktop Columns (small screens adapt automatically). Add 1–12 metrics; each has a required **Value** and **Label**, and optional **Prefix**, **Suffix**, and Supporting Text. Enter values as **text** so values such as `2M`, `24/7`, and `1,200` remain intact. Avoid entering `%` in both Value and Suffix. Metrics are deliberately static (no count-up animation). For editor steps, see [Editor Guide](EDITOR_GUIDE.md).
 
-For example, the schema's _core_ shape would be:
+The registered data flow for both blocks follows the same chain:
 
-```ts
-// Inside studio/schemaTypes/blocks/noticeBlockType.ts (illustrative)
-import { defineField, defineType } from "sanity";
+| Layer          | Notice                                         | Metrics                                         |
+| -------------- | ---------------------------------------------- | ----------------------------------------------- |
+| Studio block   | `studio/schemaTypes/blocks/noticeBlockType.ts` | `studio/schemaTypes/blocks/metricsBlockType.ts` |
+| GROQ fragment  | `web/src/sanity/fragments/blocks/notice.ts`    | `web/src/sanity/fragments/blocks/metrics.ts`    |
+| CMS type       | `web/src/cms/types/blocks/notice.ts`           | `web/src/cms/types/blocks/metrics.ts`           |
+| Mapper         | `web/src/cms/mappers/blocks/notice.tsx`        | `web/src/cms/mappers/blocks/metrics.tsx`        |
+| Adapter        | `web/src/components/BlockRenderer/Notice.tsx`  | `web/src/components/BlockRenderer/Metrics.tsx`  |
+| Mino component | `mino-ui/blocks/NoticeBlock`                   | `mino-ui/blocks/MetricsBlock`                   |
 
-export const noticeBlockType = defineType({
-  name: "noticeBlock",
-  title: "Notice",
-  type: "object",
-  fields: [
-    defineField({
-      name: "title",
-      type: "string",
-      validation: (Rule) => Rule.required(),
-    }),
-    defineField({ name: "body", type: "text", rows: 3 }),
-  ],
-});
-```
+Both use `sectionHeading` and `blockStyles`; Notice additionally uses `ctaGroup` and `iconPicker`. If changing any block, update schema, relevant GROQ projections, types, mapper and renderer together, then validate the relevant fixture and tests. These are **existing implemented features**, not proposals.
 
-The related **CMS field contract** can start with:
+## Conditional Forms (v0.7.0)
 
-```ts
-// Illustrative; place in web/src/cms/types/blocks/notice.ts
-export interface CmsNoticeBlock {
-  _type: "noticeBlock";
-  _key: string;
-  title: string;
-  body?: string;
-}
-```
+On eligible Form fields or Fieldsets, use **Show This Field When…** to set one visibility rule using the exact **Field Name** of an earlier, enabled, unconditional Select, Radio Group, or Checkbox. Choose **Equals**, **Does Not Equal**, or **Contains Selection** (for a multiple Select), and set the _submitted option value_, not the display label. The rule may refer to an earlier step. Conditional chains and references to later or disabled fields are not supported.
 
-Do not stop at these two snippets: the schema must be registered, the query must actually project it, the type union and `BlockRenderer` switch must know it, and all intended content documents must expose it. If the block is reusable in a Singleton or Modal, add it to the nested projection paths there too. For a purely informational Notice without special interactivity, prefer semantic HTML in a small Proti adapter over creating a duplicate of a Mino primitive. Document any new public CSS tokens in the site's overrides.
+When a condition becomes false, the field or Fieldset disappears, hidden answers are cleared, and hidden required fields don't block submission. The published form definition is independently validated server-side: known hidden values are stripped before webhooks receive them; unknown fields or invalid trigger selections are rejected. File Upload remains unavailable. For authoring steps and validation limits, see [Editor Guide](EDITOR_GUIDE.md).
+
+## New block extension checklist
+
+For a future block, add its Studio schema and registry entry, expose it in the intended Page/Blog/Singleton/Modal content arrays, project it in the relevant GROQ queries, add CMS types and mapper, register it in `BlockRenderer`, and add focused tests and a gated visual fixture. Follow the working Notice and Metrics implementations above rather than copying the obsolete hypothetical Notice stub.
+
+**First make the data contract explicit:**
+
+1. Register a schema named `yourBlock` in `studio/schemaTypes/blocks/` and `studio/schemaTypes/index.ts`. Add it only to the document content arrays where editors should use it (`pageType`, `blogType`, `modalType`, or `singletonType`). Do **not** allow Singleton references inside Singletons.
+2. Export the matching `YOUR_BLOCK_FRAGMENT` from `web/src/sanity/fragments/blocks/index.ts`. Include that fragment in the Page/Blog/Modal query **for every document type that permits the block**, and in `web/src/sanity/fragments/blocks/singleton.ts` if it is reusable. Project the actual fields and shared `blockStyles`, not just `_type`.
+3. Define `CmsYourBlock` in `web/src/cms/types/blocks/`, export it through the block type barrel, and include it in `CmsReusableBlockData` in `web/src/cms/types/block.ts`. Preserve compatibility with existing saved records and optional fields.
+4. Add `mapYourBlock` in `web/src/cms/mappers/blocks/` and export it; render the mapped component in `web/src/components/BlockRenderer/index.tsx`. Decide what belongs in Proti adapters versus the reusable Mino UI package. Keep Mino's exported props aligned with the installed `web/mino-ui-*.tgz` package.
+5. Run `pnpm proti:blocks:check`, then Studio validation tests, Web mapper/renderer tests, and a gated visual/a11y fixture. The contract command also runs in `pnpm verify:quick` and `pnpm verify:all`.
+
+**What the automated check covers:** Studio block schema registration, document allow-lists, GROQ block discriminator and fragment references, CMS union/type exports, mapper exports/source, and `BlockRenderer` cases. It runs offline and never changes files. It deliberately does **not** prove that every nested CMS field is projected or that component props are correct; TypeScript, mapper unit tests, published-content tests, and visual tests remain essential. The Studio schemas and queries remain the source of truth—there is no manually maintained allow-list in the checker.
 
 ## Test and release checklist for component changes
 

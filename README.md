@@ -2,7 +2,7 @@
 
 Proti is a reusable website and CMS starter built with **Next.js, Sanity Studio, and Mino UI**. It supports multi-site and multi-locale routing, structured content, translations, search, SEO/structured data, visual editing, webhook revalidation, automated testing, and CI.
 
-**Release target: v0.4.0.** This release focuses on turning the starter into independently initialized and deployed projects. See [v0.4.0 release notes](docs/releases/v0.4.0.md) and the [release checklist](docs/RELEASE_CHECKLIST.md). Historical [v0.3.0](docs/releases/v0.3.0.md) and [v0.3.1](docs/releases/v0.3.1.md) notes remain available.
+**Release target: v0.8.0 (candidate).** This release polishes reusable content workflows in Studio: Singleton and Modal usage visibility, scoped Modal authoring, and navigation/link validation. See [v0.8.0 release notes](docs/releases/v0.8.0.md) and the [release checklist](docs/RELEASE_CHECKLIST.md). Earlier release notes remain under [`docs/releases/`](docs/releases/).
 
 ## Repository structure
 
@@ -151,7 +151,7 @@ Exact translations are offered when present; absent translations are not silentl
 
 ## Mino UI dependency
 
-Web consumes a versioned local Mino UI tarball (currently `web/mino-ui-0.0.3.tgz`). Mino is independently versioned. Never replace committed tarball bytes without a new version/filename; update `web/package.json`, `pnpm-lock.yaml`, and the tarball together. Verify:
+Web consumes a versioned local Mino UI tarball (currently `web/mino-ui-0.0.6.tgz`). Mino is independently versioned. Never replace committed tarball bytes without a new version/filename; update `web/package.json`, `pnpm-lock.yaml`, and the tarball together. Verify:
 
 ```bash
 pnpm install --no-frozen-lockfile
@@ -163,6 +163,6 @@ pnpm install --frozen-lockfile
 - [Getting Started](docs/GETTING_STARTED.md) · [Project Initialization](docs/PROJECT_INITIALIZATION.md) · [Configuration](docs/CONFIGURATION.md) · [Deployment](docs/DEPLOYMENT.md)
 - [Architecture](docs/ARCHITECTURE.md) · [Content Model](docs/CONTENT_MODEL.md) · [Components](docs/COMPONENTS.md) · [Editor Guide](docs/EDITOR_GUIDE.md) · [Translations](docs/TRANSLATIONS.md)
 - [Testing](docs/TESTING.md) · [Visual CI](docs/VISUAL_CI.md) · [Initializer Tests](docs/INITIALIZER_TESTS.md) · [Setup Check](docs/PROTI_CHECK.md) · [CI Branch Protection](docs/CI_BRANCH_PROTECTION.md)
-- [SEO/GEO](docs/SEO_GEO.md) · [Release Checklist](docs/RELEASE_CHECKLIST.md) · [v0.4.0 Release Notes](docs/releases/v0.4.0.md) · [Changelog](CHANGELOG.md)
+- [SEO/GEO](docs/SEO_GEO.md) · [Release Checklist](docs/RELEASE_CHECKLIST.md) · [v0.8.0 Release Notes](docs/releases/v0.8.0.md) · [Changelog](CHANGELOG.md)
 
-**Release status:** v0.4.0 is the **release target**, not a claim that its Git tag or GitHub release has already been published. Confirm root/Web/Studio versions and a green release PR before tagging.
+**Release status:** v0.8.0 is a **release candidate**, not a claim that its Git tag or GitHub Release has been published. Confirm the exact release commit, normal production builds, CI and production smoke before tagging.

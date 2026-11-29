@@ -230,7 +230,7 @@ export const accordionBlockType = defineType({
       return {
         title: headingTitle || 'Accordion',
 
-        subtitle: `${count} item${count === 1 ? '' : 's'}`,
+        subtitle: `Accordion · ${count} item${count === 1 ? '' : 's'}`,
       }
     },
   },

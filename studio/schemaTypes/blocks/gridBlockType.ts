@@ -194,7 +194,7 @@ export const gridBlockType = defineType({
       return {
         title: headingTitle || 'Grid',
 
-        subtitle: `${layout === 'split' ? 'Split' : 'Stacked'} · ${count} item${
+        subtitle: `Grid · ${layout === 'split' ? 'Split' : 'Stacked'} · ${count} item${
           count === 1 ? '' : 's'
         }`,
       }

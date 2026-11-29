@@ -1,5 +1,10 @@
 type LinkValue = {
   type?: string
+  internalPage?: {_ref?: string}
+  externalUrl?: string
+  email?: string
+  phone?: string
+  anchor?: string
 }
 
 type NavigationItemValue = {
@@ -9,43 +14,51 @@ type NavigationItemValue = {
   megaMenu?: {sections?: unknown[]}
 }
 
-/**
- * Does this Link represent an authored destination?
- *
- * The shared Link schema intentionally supports `type: "none"` so optional
- * link fields can exist without navigating anywhere. Consumers that require a
- * real destination should use this helper rather than only checking whether
- * the Link object itself exists.
- */
-export function hasLinkDestination(value: unknown): boolean {
-  const link = value as LinkValue | undefined
-
-  return Boolean(link?.type && link.type !== 'none')
+function hasText(value: unknown): boolean {
+  return typeof value === 'string' && value.trim().length > 0
 }
 
-/**
- * Shared field-level validator for places where a Link is mandatory.
- *
- * Destination-specific requirements (Internal Page, External URL, Email,
- * Phone, Anchor) remain owned by the shared Link schema. This validator only
- * closes the `type: "none"` loophole for required-link consumers.
- */
+/** Only the selected destination type is active; stale hidden values do not count. */
+export function linkDestinationIssue(value: unknown): string | undefined {
+  const link = value as LinkValue | null | undefined
+  switch (link?.type) {
+    case 'internal':
+      return hasText(link.internalPage?._ref) ? undefined : 'Select an Internal Page.'
+    case 'external':
+      return hasText(link.externalUrl) ? undefined : 'Enter an External URL.'
+    case 'email':
+      return hasText(link.email) ? undefined : 'Enter an Email Address.'
+    case 'phone':
+      return hasText(link.phone) ? undefined : 'Enter a Phone Number.'
+    case 'anchor':
+      return hasText(link.anchor) ? undefined : 'Enter an Anchor.'
+    default:
+      // Includes unconfigured, legacy `none`, and invalid Link Types.
+      return 'Link must have a destination.'
+  }
+}
+
+/** An authored destination must have both a supported type and its target value. */
+export function hasLinkDestination(value: unknown): boolean {
+  return linkDestinationIssue(value) === undefined
+}
+
+/** Shared required-link validator for Footer, dropdown, Mega Menu, CTAs and social links. */
 export function validateRequiredLink(
   value: unknown,
   message = 'Link must have a destination.',
 ): true | string {
-  return hasLinkDestination(value) ? true : message
+  const issue = linkDestinationIssue(value)
+  if (!issue) return true
+  return issue === 'Link must have a destination.' ? message : issue
 }
 
 /**
- * Top-level Navigation Items may intentionally be dropdown-only. They are
- * valid when they have either a real Link destination or at least one child.
+ * Explicit Header modes only validate their active branch. Legacy items without
+ * a mode retain the original link-or-children fallback.
  */
 export function validateNavigationItemDestination(value: unknown): true | string {
-  if (!value) {
-    return true
-  }
-
+  if (!value) return true
   const item = value as NavigationItemValue
 
   if (item.mode === 'mega') {
@@ -53,19 +66,18 @@ export function validateNavigationItemDestination(value: unknown): true | string
       ? true
       : 'Add a Mega Menu with at least one section.'
   }
-
   if (item.mode === 'dropdown') {
     return (item.children?.length ?? 0) > 0 ? true : 'Add at least one Dropdown Item.'
   }
-
   if (item.mode === 'link') {
-    return hasLinkDestination(item.link) ? true : 'Add a Link destination.'
+    const result = validateRequiredLink(item.link)
+    return result === true
+      ? true
+      : result === 'Link must have a destination.'
+        ? 'Add a Link destination.'
+        : `Complete the Link destination: ${result}`
   }
 
-  // Legacy documents have no explicit mode; infer their existing behavior.
-  if (hasLinkDestination(item.link) || (item.children?.length ?? 0) > 0) {
-    return true
-  }
-
+  if (hasLinkDestination(item.link) || (item.children?.length ?? 0) > 0) return true
   return 'Add a Link or at least one Dropdown Item.'
 }

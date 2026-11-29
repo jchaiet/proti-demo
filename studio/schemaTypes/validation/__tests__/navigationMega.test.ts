@@ -41,7 +41,11 @@ describe('Mega Menu authoring contract', () => {
   })
 
   it('keeps legacy links and dropdowns valid', () => {
-    expect(validateNavigationItemDestination({link: {type: 'external'}})).toBe(true)
+    expect(
+      validateNavigationItemDestination({
+        link: {type: 'external', externalUrl: 'https://example.com'},
+      }),
+    ).toBe(true)
     expect(validateNavigationItemDestination({children: [{}]})).toBe(true)
   })
 
@@ -60,7 +64,7 @@ describe('Mega Menu authoring contract', () => {
     expect(
       validateNavigationItemDestination({
         mode: 'link',
-        link: {type: 'external'},
+        link: {type: 'external', externalUrl: 'https://example.com'},
         megaMenu: {columns: 4},
       }),
     ).toBe(true)
@@ -73,7 +77,7 @@ describe('Mega Menu authoring contract', () => {
     ).toBe(true)
     expect(
       validateNavigationItemDestination({
-        link: {type: 'internal'},
+        link: {type: 'internal', internalPage: {_ref: 'page-a'}},
         megaMenu: {sections: []},
       }),
     ).toBe(true)

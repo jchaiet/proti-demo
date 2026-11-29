@@ -1,4 +1,5 @@
 import {defineArrayMember, defineField, defineType} from 'sanity'
+import {portableTextToPlainText} from '../../lib/portableText'
 import {createAccessibleImageFields} from '../objects/accessibleImageFields'
 
 export const carouselBlockType = defineType({
@@ -286,17 +287,24 @@ export const carouselBlockType = defineType({
 
   preview: {
     select: {
-      title: 'title',
+      headingTitle: 'heading.title',
       layout: 'layout',
       items: 'items',
     },
 
-    prepare({title, layout, items}) {
+    prepare({headingTitle, layout, items}) {
       const count = Array.isArray(items) ? items.length : 0
+      const title = portableTextToPlainText(headingTitle)
+      const layoutLabel =
+        layout === 'split-35-65'
+          ? 'Split 35 / 65'
+          : layout === 'split'
+            ? 'Split 50 / 50'
+            : 'Default'
 
       return {
         title: title || 'Carousel',
-        subtitle: `${layout || 'default'} · ${count} item${count === 1 ? '' : 's'}`,
+        subtitle: `Carousel · ${layoutLabel} · ${count} item${count === 1 ? '' : 's'}`,
       }
     },
   },

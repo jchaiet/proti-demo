@@ -1,6 +1,10 @@
 import {defineField, defineType} from 'sanity'
 
 import {validateRequiredLink} from '../validation/linkDestination'
+import {
+  describeSelectedNavigationLink,
+  navigationLinkPreviewSelection,
+} from './navigationLinkPreview'
 
 export const footerLinkType = defineType({
   name: 'footerLink',
@@ -35,12 +39,15 @@ export const footerLinkType = defineType({
     select: {
       title: 'label',
       badge: 'badge',
+      ...navigationLinkPreviewSelection,
     },
 
-    prepare({title, badge}) {
+    prepare({title, badge, ...selected}) {
       return {
         title: title ?? 'Untitled Footer Link',
-        subtitle: badge ? `Badge: ${badge}` : 'Footer Link',
+        subtitle: [describeSelectedNavigationLink(selected), badge ? `Badge: ${badge}` : undefined]
+          .filter(Boolean)
+          .join(' • '),
       }
     },
   },

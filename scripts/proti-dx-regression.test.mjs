@@ -61,6 +61,7 @@ async function withInitializedSite(callback) {
     for (const file of [
       "proti-init.mjs",
       "proti-env-check.mjs",
+      "proti-integration-readiness.mjs",
       "proti-verify.mjs",
     ]) {
       await copyScript(path.join(here, file), repo, file);
@@ -301,7 +302,8 @@ test("verification dry-run succeeds without pnpm, writes, network requests or sn
       env: { ...isolatedEnv, PATH: "/usr/bin:/bin" },
     });
     assert.equal(result.code, 0, result.stderr);
-    assert.match(result.stdout, /10 steps, dry-run/);
+    assert.match(result.stdout, /11 steps, dry-run/);
+    assert.match(result.stdout, /pnpm proti:blocks:check/);
     assert.match(result.stdout, /PROTI_VISUAL_FIXTURES=1/);
     assert.doesNotMatch(result.stdout, /--update-snapshots/);
     const after = await Promise.all(

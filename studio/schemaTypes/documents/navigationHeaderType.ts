@@ -200,7 +200,7 @@ export const navigationHeaderType = defineType({
       type: 'array',
       group: 'content',
       description:
-        'Top-level Header items. Open an item and choose Navigation Type: Link, Dropdown, or Mega Menu. Within a Mega Menu, add sections containing Links, Tiles, Cards, or a Featured section.',
+        'Choose Link, Dropdown, or Mega Menu. Mega Menu sections support Links, Tiles, Cards, and Featured content. Only the selected branch renders; destinations must be complete and internal Pages must match this Site and Locale.',
       of: [
         defineArrayMember({
           type: 'navigationItem',

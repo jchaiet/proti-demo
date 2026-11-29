@@ -16,6 +16,14 @@ import TransferIcon from '@sanity/icons/Transfer'
 import TagsIcon from '@sanity/icons/Tags'
 import RobotIcon from '@sanity/icons/Robot'
 
+import {singletonListTitle} from '../lib/blockPreview'
+import {
+  canonicalDocumentId,
+  SINGLETON_USAGE_PREDICATE,
+  singletonUsageTitle,
+  summarizeSingletonUsages,
+  type SingletonUsageDocument,
+} from '../lib/singletonUsage'
 import {authorSiteList} from './authorSection'
 import {blogSiteList} from './blogSection'
 import {modalSiteList} from './modalSection'
@@ -72,13 +80,6 @@ type SingletonSummary = {
   title?: string
   key?: string
   componentType?: string
-}
-
-type SingletonUsageSummary = {
-  _id: string
-  _originalId?: string
-  _type: 'page' | 'blog'
-  title?: string
 }
 
 function cleanId(id: string): string {
@@ -789,13 +790,7 @@ function singletonPane(
         _id == $singletonId
       ) ||
       (
-        _type in ["page", "blog"] &&
-        site._ref == $siteId &&
-        locale == $locale &&
-        (
-          references($singletonId) ||
-          references($draftSingletonId)
-        )
+        ${SINGLETON_USAGE_PREDICATE}
       )
     ]{
       _id,
@@ -803,6 +798,8 @@ function singletonPane(
       _type,
       title,
       key,
+      site,
+      locale,
       "componentType": component[0]._type
     }
   `
@@ -814,13 +811,7 @@ function singletonPane(
         _id in [$singletonId, $draftSingletonId]
       ) ||
       (
-        _type in ["page", "blog"] &&
-        site._ref == $siteId &&
-        locale == $locale &&
-        (
-          references($singletonId) ||
-          references($draftSingletonId)
-        )
+        ${SINGLETON_USAGE_PREDICATE}
       )
     ]
   `
@@ -833,44 +824,39 @@ function singletonPane(
     {
       singletonId: cleanSingletonId,
       draftSingletonId,
-      siteId,
-      locale,
     },
     {
       apiVersion: API_VERSION,
       perspective: 'drafts',
     },
-  ) as Observable<Array<SingletonSummary | SingletonUsageSummary>>
+  ) as Observable<Array<SingletonSummary | SingletonUsageDocument>>
 
   return documents$.pipe(
-    map((documents: Array<SingletonSummary | SingletonUsageSummary>) => {
+    map((documents: Array<SingletonSummary | SingletonUsageDocument>) => {
       const singleton = documents.find(
         (document): document is SingletonSummary => document._type === 'singleton',
       )
 
-      const usageById = new Map<string, SingletonUsageSummary>()
-
-      for (const document of documents) {
-        if (document._type !== 'page' && document._type !== 'blog') {
-          continue
-        }
-
-        usageById.set(cleanId(document._id), document)
-      }
-
-      const usages = [...usageById.values()].sort((first, second) =>
-        (first.title ?? '').localeCompare(second.title ?? ''),
+      const {usages, pages, blogs, outOfScope} = summarizeSingletonUsages(
+        documents.filter(
+          (document): document is SingletonUsageDocument =>
+            document._type === 'page' || document._type === 'blog',
+        ),
+        siteId,
+        locale,
       )
+      const outsideIds = new Set(outOfScope.map((usage) => canonicalDocumentId(usage._id)))
 
       const singletonTitle = singleton?.title ?? 'Singleton'
 
       const usageItems = usages.map((usage) => {
-        const usageId = cleanId(usage._id)
-        const typeLabel = usage._type === 'blog' ? 'Blog' : 'Page'
+        const usageId = canonicalDocumentId(usage._id)
 
+        // documentListItem IDs must match the actual Sanity document ID.
+        // A prefixed UI ID makes the document-status preview show "Missing document ID".
         return S.documentListItem()
-          .id(`singleton-usage-${structureId(usage._type)}-${structureId(usageId)}`)
-          .title(`${typeLabel}: ${usage.title ?? `Untitled ${typeLabel}`}`)
+          .id(usageId)
+          .title(singletonUsageTitle(usage, outsideIds.has(usageId)))
           .schemaType(usage._type)
           .icon(DocumentIcon)
           .child(S.document().schemaType(usage._type).documentId(usageId))
@@ -896,7 +882,11 @@ function singletonPane(
             .child(
               S.list()
                 .id(`singleton-usage-list-${structureId(cleanSingletonId)}`)
-                .title(`Used On (${usages.length})`)
+                .title(
+                  outOfScope.length
+                    ? `Used On (${usages.length}; ${outOfScope.length} outside Site/Locale)`
+                    : `Used On (${pages.length} Pages · ${blogs.length} Blogs)`,
+                )
                 .items(usageItems),
             ),
         ])
@@ -993,16 +983,12 @@ function localeSingletons(
         .items(
           sortedSingletons.map((singleton) => {
             const singletonId = cleanId(singleton._id)
-            const subtitle = [singleton.componentType, singleton.key].filter(Boolean).join(' • ')
-
-            return S.documentListItem()
+            // This item opens a management list (Edit / Used On), not a document.
+            // S.documentListItem() would try to load a document preview here and
+            // can show "Missing document ID" even when the child pane works.
+            return S.listItem()
               .id(`singleton-${structureId(singletonId)}`)
-              .title(
-                subtitle
-                  ? `${singleton.title ?? 'Untitled Singleton'} • ${subtitle}`
-                  : (singleton.title ?? 'Untitled Singleton'),
-              )
-              .schemaType('singleton')
+              .title(singletonListTitle(singleton))
               .icon(DocumentIcon)
               .child(() => singletonPane(S, context, singletonId, siteId, locale))
           }),
