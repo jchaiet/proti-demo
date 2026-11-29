@@ -1,6 +1,10 @@
 import {defineField, defineType} from 'sanity'
 
 import {validateRequiredLink} from '../validation/linkDestination'
+import {
+  describeSelectedNavigationLink,
+  navigationLinkPreviewSelection,
+} from './navigationLinkPreview'
 
 export const navigationSocialLinkType = defineType({
   name: 'navigationSocialLink',
@@ -33,11 +37,13 @@ export const navigationSocialLinkType = defineType({
   preview: {
     select: {
       title: 'label',
+      ...navigationLinkPreviewSelection,
     },
 
-    prepare({title}) {
+    prepare({title, ...selected}) {
       return {
         title: title ?? 'Social Link',
+        subtitle: describeSelectedNavigationLink(selected),
       }
     },
   },

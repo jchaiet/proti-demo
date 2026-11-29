@@ -11,7 +11,7 @@ export type CmsFormPosition = "left" | "right";
 
 export type CmsFormColumnSpan = 1 | 2;
 
-/** Still draft-only until trusted server validation ships in Batch 2C. */
+/** Persisted conditional visibility contract; validated again by the submission endpoint. */
 export type CmsFormVisibilityCondition = {
   sourceField: string;
   operator: "equals" | "notEquals" | "contains";

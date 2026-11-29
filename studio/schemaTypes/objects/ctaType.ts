@@ -63,7 +63,7 @@ export const ctaType = defineType({
       title: 'Modal',
       type: 'reference',
       description:
-        'Modal opened by this CTA. Only Modals for the same Site and Locale are available.',
+        'Select an existing Modal for the same Site and Locale. Changes to that Modal affect all CTAs referencing it; review its Used On list before editing.',
       to: [{type: 'modal'}],
       hidden: ({parent}) => (parent as CtaParent | undefined)?.actionType !== 'modal',
       options: {
@@ -190,14 +190,31 @@ export const ctaType = defineType({
       phone: 'link.phone',
       anchor: 'link.anchor',
       modalTitle: 'modal.title',
+      modalRef: 'modal._ref',
       icon: 'icon',
     },
 
-    prepare({title, actionType, type, page, url, email, phone, anchor, modalTitle, icon}) {
+    prepare({
+      title,
+      actionType,
+      type,
+      page,
+      url,
+      email,
+      phone,
+      anchor,
+      modalTitle,
+      modalRef,
+      icon,
+    }) {
       let destination = 'No destination'
 
       if (actionType === 'modal') {
-        destination = modalTitle ? `Open modal: ${modalTitle}` : 'Open Modal'
+        destination = modalTitle
+          ? `Open modal: ${modalTitle}`
+          : modalRef
+            ? 'Modal title unavailable — check reference'
+            : 'Choose a Modal'
       } else {
         switch (type) {
           case 'internal':

@@ -14,7 +14,7 @@ For implementation details see [Architecture](ARCHITECTURE.md), [Components / Mi
 - An existing Sanity project and dataset, or permission to create them in Sanity. Proti does **not** provision Sanity accounts, projects, or API tokens.
 - Chromium for Playwright and a compatible Chrome/Chromium executable for Lighthouse when running the browser and performance suites.
 
-Proti uses **one workspace lockfile at the repository root** (`pnpm-lock.yaml`). Do not create or commit a second `web/pnpm-lock.yaml`: a stale nested lockfile can cause Vercel to install a different Mino UI version than the workspace uses. When updating Mino, replace the versioned tarball reference in `web/package.json`, run `pnpm install --no-frozen-lockfile` from the repository root, and commit the new tarball and root lockfile with the manifest.
+Proti uses **one workspace manifest and one lockfile at the repository root** (`pnpm-workspace.yaml` and `pnpm-lock.yaml`). Do not create or commit `web/pnpm-workspace.yaml` or `web/pnpm-lock.yaml`: nested workspace metadata can change which dependency constraints pnpm applies, while stale lockfiles can cause Vercel to install a different Mino UI version than the workspace uses. When updating Mino, replace the versioned tarball reference in `web/package.json`, run `pnpm install --no-frozen-lockfile` from the repository root, and commit the new tarball and root lockfile with the manifest.
 
 ## Path A — Work on an existing configured Proti site
 
@@ -50,7 +50,7 @@ pnpm proti:init --new-project
 
 Run initialization **before other edits**. It requires a clean clone with the expected starter remote and the exact typed confirmation `RESET GIT HISTORY`. It backs up the original `.git` beside the clone and creates a new independent repository history without a remote. Set your own project remote afterward. Never use this command to reset the maintained `proti-demo` repository.
 
-The initializer collects project identity, Sanity project/dataset, Studio/Web URLs, Site domains/canonical domain, and locale configuration. It writes `proti.config.json`, Web/Studio local environment files, mode-specific Studio Presentation URLs, and project-specific package names. It also removes inherited demo visual screenshots on first initialization.
+The initializer collects project identity, Sanity project/dataset, Studio/Web URLs, Site domains/canonical domain, and locale configuration. It writes `proti.config.json`, Web/Studio local environment files, mode-specific Studio Presentation URLs, and project-specific package names. It also removes inherited demo visual screenshots on first initialization. For an _already initialized independent site_, running `pnpm proti:init` again updates only managed environment keys: custom Form/Poll integration variables and comments remain intact. Never rerun with `--new-project` on an initialized site.
 
 ### 2. Install and add secrets
 
@@ -58,7 +58,7 @@ The initializer collects project identity, Sanity project/dataset, Studio/Web UR
 pnpm install --frozen-lockfile
 ```
 
-Set the **server-side** values needed by your chosen features in `web/.env.local` (never commit credentials):
+Set the **server-side** values needed by your chosen features in `web/.env.local` (never commit credentials). **Seeding requires a Sanity write token with document-creation permission**; other secrets depend on which features you enable:
 
 ```dotenv
 SANITY_API_READ_TOKEN=   # Draft Mode / private reads
@@ -69,6 +69,8 @@ SANITY_REVALIDATE_SECRET= # Signed publish webhook
 Web also needs `NEXT_SANITY_PROJECT_ID`, `NEXT_SANITY_DATASET`, and `NEXT_SANITY_STUDIO_URL`, which the initializer configures. Studio uses `SANITY_STUDIO_PROJECT_ID`, `SANITY_STUDIO_DATASET`, and optional title/App ID from `studio/.env.local`. Studio Presentation uses the **tracked non-secret** `studio/.env.development` and `studio/.env.production` files; do not move its preview URL into `.env.local`.
 
 For exact variable names, precedence, and troubleshooting see [Configuration](CONFIGURATION.md) and [Environment Preflight](ENVIRONMENT_PREFLIGHT.md).
+
+Before seeding, run the new site's offline configuration check (`pnpm proti:env:check`). It catches missing/mismatched Sanity project settings and malformed optional integration configuration without contacting Sanity.
 
 ### 3. Seed and publish the starting Site
 

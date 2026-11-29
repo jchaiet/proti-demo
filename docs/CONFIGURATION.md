@@ -29,7 +29,9 @@ Initial `site.domains` automatically includes `localhost`. Keep `proti.config.js
 | `SANITY_API_WRITE_TOKEN`   | Server-side writes (e.g., Poll, seed)   | **Server-only secret** |
 | `SANITY_REVALIDATE_SECRET` | Verify signed Sanity webhook requests   | **Server-only secret** |
 
-Keep API tokens and the webhook secret out of `NEXT_PUBLIC_*`, Git, and screenshots/logs. Production equivalents must be configured separately in **Vercel**; GitHub Actions secrets are not automatically copied there. Forms may require additional `FORM_WEBHOOK_DESTINATIONS` server-side configuration for webhook destinations; see [Multiple Form Webhooks](FORMS_WEBOOK_ROUTING.md).
+Keep API tokens and the webhook secret out of `NEXT_PUBLIC_*`, Git, and screenshots/logs. Production equivalents must be configured separately in **Vercel**; GitHub Actions secrets are not automatically copied there. Forms may require additional `FORM_WEBHOOK_DESTINATIONS` server-side configuration for webhook destinations; see [Multiple Form Webhooks](FORMS_WEBOOK_ROUTING.md). Before deploying, run `pnpm proti:env:check --target=web --mode=production` with the actual deployment environment exported: the offline preflight validates webhook JSON shape, origin lists, and Poll signing configuration without exposing secret values. The feature integrations remain optional.
+
+When rerunning `pnpm proti:init` in an already initialized independent project, the initializer updates the Web/Studio environment keys shown here but preserves other `.env.local` variables and comments (for example Form webhook and Poll configuration). It does not reconfigure production secrets stored in Vercel. Review the values before rerunning initialization against a different Sanity project.
 
 ## Studio shared values: `studio/.env.local` (ignored)
 

@@ -1,4 +1,4 @@
-# Proti v0.6.0 — Offline environment preflight (DX Batch 1)
+# Proti — Offline environment preflight
 
 `pnpm proti:env:check` checks **local configuration before building**. It is
 read-only and offline: no network calls, filesystem writes, Git changes, or
@@ -47,6 +47,23 @@ This is **structural configuration validation**, not proof of an active Sanity
 connection, correct token permissions, a published Site, or an operating webhook.
 To validate those, run `pnpm proti:check` after initialization/seeding, and see
 [Production Readiness](PRODUCTION_READINESS.md) for Forms/Polls.
+
+### Optional Forms and Polls checks
+
+The offline preflight now reuses the existing Forms/Polls integration readiness
+validator. It reports malformed `FORM_WEBHOOK_DESTINATIONS` JSON, missing halves
+of the default webhook pair, invalid webhook URLs/origins, and incomplete Poll
+configuration without printing secrets or configured URLs. **Do not add literal
+single quotes around JSON** when pasting it into Vercel environment variables.
+Production checks use production URL requirements even if the current shell has
+`NODE_ENV=development`.
+
+Forms and Polls remain **optional**. An unconfigured integration does not block
+installation. Legacy Redis rate-limit environment variables receive a warning:
+the current Forms/Polls routes do not use these helpers. The structural check
+does not test a webhook delivery, Sanity permissions, or hosting-provider edge
+protection. For a deeper audit use `pnpm proti:check` and the existing
+[Production Readiness](PRODUCTION_READINESS.md) guide.
 
 ### Source precedence and modes
 

@@ -148,7 +148,8 @@ export const navigationFooterType = defineType({
       title: 'Navigation Columns',
       type: 'array',
       group: 'content',
-      description: 'Locale-specific navigation columns rendered in this Footer.',
+      description:
+        'Locale-specific Footer columns. Each Link needs a complete destination; internal Pages must match this Site and Locale.',
       of: [
         defineArrayMember({
           type: 'footerColumn',

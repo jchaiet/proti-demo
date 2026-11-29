@@ -9,6 +9,7 @@ import path from "node:path";
 import process from "node:process";
 import { parseEnv } from "node:util";
 import { pathToFileURL } from "node:url";
+import { checkIntegrationReadiness } from "./proti-integration-readiness.mjs";
 
 const modes = new Set(["development", "production", "ci"]);
 const targets = new Set(["all", "web", "studio"]);
@@ -298,6 +299,34 @@ export async function checkEnvironment({
           ),
         );
       }
+    }
+    // Reuse the established Forms/Polls readiness validation instead of
+    // maintaining a second, potentially divergent webhook or origin parser.
+    // It operates offline and never returns user-supplied URLs or secrets.
+    // Production mode is explicit, regardless of the shell's NODE_ENV.
+    const integrations = checkIntegrationReadiness({
+      ...web,
+      NODE_ENV: mode === "production" ? "production" : web.NODE_ENV,
+    });
+    for (const item of integrations) {
+      if (item.label === "Visual fixtures") continue; // checked below
+      issues.push(
+        result(
+          item.level === "fail" ? "error" : item.level,
+          item.label,
+          item.detail,
+        ),
+      );
+    }
+    const fixtureSetting = get(web, "PROTI_VISUAL_FIXTURES");
+    if (fixtureSetting && !["0", "1"].includes(fixtureSetting)) {
+      issues.push(
+        result(
+          "error",
+          "Visual fixtures",
+          "PROTI_VISUAL_FIXTURES must be 0 or 1.",
+        ),
+      );
     }
     if (get(web, "PROTI_VISUAL_FIXTURES") === "1") {
       issues.push(

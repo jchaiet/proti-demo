@@ -29,7 +29,7 @@ The suite uses Node's built-in test runner and Git, with no third-party package 
 Automated tests **do not** establish that a real `pnpm install --frozen-lockfile`, remote Sanity connection, production build, or deployed preview works. These must be checked in a clean, independent checkout before release:
 
 1. Follow [Getting Started](GETTING_STARTED.md) from a fresh clone. Check Node/pnpm versions, available Mino UI package archive, and a matching lockfile. Do **not** run `proti:init --new-project` in the maintained starter repository.
-2. Run `pnpm install --frozen-lockfile` and confirm Web and Studio dependencies install successfully.
+2. Initialize the clean clone _before_ the install, then run `pnpm install --frozen-lockfile` and confirm Web and Studio dependencies install successfully.
 3. Configure your test Sanity project/dataset and tokens. Use `pnpm proti:env:check` for offline validation, then `pnpm proti:check` for live connectivity.
 4. Run `pnpm build:web:checked`, `pnpm build:studio:checked`, and `pnpm verify:quick`.
 5. In a properly configured test site, start both apps and verify the homepage and Studio editing/Presentation experience. Verify localhost is in the **published** Site Routing domains.

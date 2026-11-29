@@ -6,6 +6,7 @@ import {SingletonKeyInput} from '../../components/inputs/SingletonKeyInput'
 import {validateSingletonHeadingQuality} from '../validation/headingQuality'
 import {validateSiteLocale} from '../validation/siteLocale'
 import {validateSingletonKey} from '../validation/singletonKey'
+import {validateSingletonUsageScope} from '../validation/singletonUsageScope'
 
 const singletonComponentMembers = [
   defineArrayMember({type: 'heroBlock'}),
@@ -26,6 +27,9 @@ export const singletonType = defineType({
   name: 'singleton',
   title: 'Singleton',
   type: 'document',
+
+  validation: (rule) =>
+    rule.custom((document, context) => validateSingletonUsageScope(document, context)).warning(),
 
   groups: [
     {
@@ -83,7 +87,8 @@ export const singletonType = defineType({
       title: 'Site',
       type: 'reference',
       group: 'assignment',
-      description: 'Website this Singleton belongs to.',
+      description:
+        'Website this Singleton belongs to. Changing the Site of a Singleton already in use can break references; review Used On before reassigning it.',
       to: [{type: 'site'}],
       validation: (rule) => rule.required(),
     }),
@@ -93,7 +98,8 @@ export const singletonType = defineType({
       title: 'Locale',
       type: 'string',
       group: 'assignment',
-      description: 'Regional language version of this Singleton.',
+      description:
+        'Regional language version of this Singleton. Changing Locale can break existing placements; review Used On first.',
       components: {
         input: PageLocaleInput,
       },

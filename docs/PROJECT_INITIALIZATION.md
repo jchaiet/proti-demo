@@ -11,15 +11,16 @@ pnpm proti:seed --starter-content
 pnpm proti:check
 ```
 
-## 1. Install dependencies
+## 1. Start from a clean independent clone
 
-From the repository root:
+Use Node, pnpm, and Git versions described in [Getting Started](GETTING_STARTED.md). Clone the starter and enter its repository root. **Do not install or edit files before running `--new-project`**: the initializer deliberately refuses a dirty starter clone, including untracked files.
 
 ```bash
-pnpm install
+git clone https://github.com/jchaiet/proti-demo.git my-proti-site
+cd my-proti-site
 ```
 
-Use the pnpm version configured by the repository/CI when generating or updating `pnpm-lock.yaml`.
+Proti uses the root `pnpm-workspace.yaml` and `pnpm-lock.yaml`; do not create a second workspace or lockfile under `web/`.
 
 ## 2. Initialize
 
@@ -69,9 +70,17 @@ studio/.env.production
 
 It also updates the package names in the root, Web, and Studio `package.json` files.
 
+The initial run creates managed `.env.local` entries. If you later rerun `pnpm proti:init` in an _already initialized, independent project_, it updates the keys it manages while preserving unrelated environment variables and comments, including optional Form and Poll integration settings. It removes the old `SANITY_STUDIO_PREVIEW_URL` from `studio/.env.local`, keeping Presentation URLs in the two Studio mode files. **Configuration values you intentionally change in the prompts will still replace their corresponding managed keys.** Back up local configuration before substantial reconfiguration.
+
 Run `proti:init --new-project` only on an independent new checkout. For an existing configured project, use `pnpm proti:env:check` and `pnpm proti:check` rather than reinitializing Git/project identity. Local secrets are kept in ignored `.env.local` files; the Studio mode-specific Presentation URL files contain non-secret public URLs.
 
-## 3. Add local secrets
+## 3. Install dependencies and add local secrets
+
+From the initialized repository root:
+
+```bash
+pnpm install --frozen-lockfile
+```
 
 The initializer does not ask for secrets interactively. Add the required values to `web/.env.local`:
 
@@ -84,6 +93,14 @@ SANITY_REVALIDATE_SECRET=
 `SANITY_API_READ_TOKEN` is used by Draft Mode / Visual Editing.
 
 `SANITY_API_WRITE_TOKEN` is required by `proti:seed` and must have permission to create documents in the configured Sanity project.
+
+Before seeding, validate the generated local configuration without a network request:
+
+```bash
+pnpm proti:env:check
+```
+
+This reports configuration errors separately from missing optional integration credentials. The online checker (`pnpm proti:check`) comes after seeding.
 
 ## 4. Seed Sanity
 
@@ -141,7 +158,7 @@ pnpm proti:seed --starter-content
 
 ## 5. Verify setup
 
-Run:
+After seeding, open Studio and ensure the Site and default-locale homepage are **published**. A draft-only homepage will not resolve for ordinary Web visitors. Run:
 
 ```bash
 pnpm proti:check
@@ -213,7 +230,8 @@ A typical `proti.config.json` looks like:
     "projectId": "abc123",
     "dataset": "production",
     "studioUrl": "http://localhost:3333",
-    "previewUrl": "http://localhost:3000"
+    "previewUrl": "http://localhost:3000",
+    "productionPreviewUrl": ""
   },
   "site": {
     "name": "Acme Health",

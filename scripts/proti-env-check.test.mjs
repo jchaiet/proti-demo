@@ -317,3 +317,97 @@ test("production Web requires HTTPS Studio URL", async () => {
     assert.equal(by(issues, "NEXT_SANITY_STUDIO_URL")[0].level, "error");
   });
 });
+
+test("offline preflight rejects malformed named Form webhook JSON without exposing values", async () => {
+  await fixture(async (root) => {
+    const sentinel = "sensitive-not-for-logs";
+    const issues = await checkEnvironment({
+      root,
+      target: "web",
+      mode: "production",
+      runtimeEnv: {
+        NEXT_SANITY_PROJECT_ID: "abc123",
+        NEXT_SANITY_DATASET: "production",
+        NEXT_SANITY_STUDIO_URL: "https://cms.example",
+        FORM_WEBHOOK_DESTINATIONS: `'{"contact":{"url":"https://example.com/hook","secret":"${sentinel}"}}'`,
+      },
+    });
+    assert.equal(by(issues, "Form named webhooks")[0].level, "error");
+    const report = formatReport(issues, {
+      mode: "production",
+      target: "web",
+    }).message;
+    assert.match(report, /Do not wrap JSON/);
+    assert.doesNotMatch(report, new RegExp(sentinel));
+    assert.doesNotMatch(report, /example\.com\/hook/);
+  });
+});
+
+test("offline preflight accepts valid named Form webhook destinations", async () => {
+  await fixture(async (root) => {
+    const issues = await checkEnvironment({
+      root,
+      target: "web",
+      mode: "production",
+      runtimeEnv: {
+        NEXT_SANITY_PROJECT_ID: "abc123",
+        NEXT_SANITY_DATASET: "production",
+        NEXT_SANITY_STUDIO_URL: "https://cms.example",
+        FORM_WEBHOOK_DESTINATIONS: JSON.stringify({
+          contact: {
+            url: "https://api.example.com/submit",
+            secret: "supersecret",
+            siteIds: ["site-one"],
+          },
+        }),
+        FORM_ALLOWED_ORIGINS: "https://my-site.example",
+      },
+    });
+    assert.equal(by(issues, "Form named webhooks")[0].level, "pass");
+    assert.equal(by(issues, "Form origins")[0].level, "pass");
+  });
+});
+
+test("offline preflight catches incomplete webhook pairs and invalid Poll origins", async () => {
+  await fixture(async (root) => {
+    const issues = await checkEnvironment({
+      root,
+      target: "web",
+      mode: "production",
+      runtimeEnv: {
+        NEXT_SANITY_PROJECT_ID: "abc123",
+        NEXT_SANITY_DATASET: "production",
+        NEXT_SANITY_STUDIO_URL: "https://cms.example",
+        FORM_WEBHOOK_URL: "https://api.example.com/submit",
+        POLL_VISITOR_SECRET: "x".repeat(32),
+        POLL_ALLOWED_ORIGINS: "http://example.com",
+        SANITY_API_WRITE_TOKEN: "not-displayed",
+      },
+    });
+    assert.equal(by(issues, "Form default webhook")[0].level, "error");
+    assert.equal(by(issues, "Poll origins")[0].level, "error");
+  });
+});
+
+test("offline preflight flags legacy unused Redis settings without requiring Redis", async () => {
+  await fixture(async (root) => {
+    const issues = await checkEnvironment({
+      root,
+      target: "web",
+      runtimeEnv: { FORM_RATE_LIMIT_SALT: "legacy-value" },
+    });
+    assert.equal(by(issues, "Unused rate-limit settings")[0].level, "warn");
+    assert.equal(errs(issues).length, 0);
+  });
+});
+
+test("invalid fixture flag is rejected even if it is not 1", async () => {
+  await fixture(async (root) => {
+    const issues = await checkEnvironment({
+      root,
+      target: "web",
+      runtimeEnv: { PROTI_VISUAL_FIXTURES: "true" },
+    });
+    assert.equal(by(issues, "Visual fixtures")[0].level, "error");
+  });
+});

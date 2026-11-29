@@ -1,6 +1,10 @@
 import {defineArrayMember, defineField, defineType} from 'sanity'
 
 import {validateNavigationItemDestination} from '../validation/linkDestination'
+import {
+  describeSelectedNavigationLink,
+  navigationLinkPreviewSelection,
+} from './navigationLinkPreview'
 
 export const navigationItemType = defineType({
   name: 'navigationItem',
@@ -37,7 +41,7 @@ export const navigationItemType = defineType({
       type: 'link',
       hidden: ({parent}) => parent?.mode === 'dropdown' || parent?.mode === 'mega',
       description:
-        'Optional when this item only opens a dropdown. Required for a normal top-level link.',
+        'Required for Link mode. Dropdown and Mega Menu use their own destinations; saved hidden links are not rendered.',
     }),
 
     defineField({
@@ -81,23 +85,23 @@ export const navigationItemType = defineType({
       mode: 'mode',
       megaMenu: 'megaMenu',
       children: 'children',
+      ...navigationLinkPreviewSelection,
     },
 
-    prepare({title, badge, mode, megaMenu, children}) {
+    prepare({title, badge, mode, megaMenu, children, ...selected}) {
       const count = Array.isArray(children) ? children.length : 0
+      const sections = Array.isArray(megaMenu?.sections) ? megaMenu.sections.length : 0
+      const isLegacyDropdown = !mode && count > 0
+      const destination =
+        mode === 'mega'
+          ? `Mega Menu • ${sections} section${sections === 1 ? '' : 's'}`
+          : mode === 'dropdown' || isLegacyDropdown
+            ? `Dropdown • ${count} item${count === 1 ? '' : 's'}`
+            : `Link • ${describeSelectedNavigationLink(selected)}`
 
       return {
         title: title ?? 'Untitled Navigation Item',
-        subtitle: [
-          mode === 'mega'
-            ? `Mega Menu (${Array.isArray(megaMenu?.sections) ? megaMenu.sections.length : 0} sections)`
-            : count > 0
-              ? `${count} dropdown item${count === 1 ? '' : 's'}`
-              : 'Top-level link',
-          badge ? `Badge: ${badge}` : undefined,
-        ]
-          .filter(Boolean)
-          .join(' • '),
+        subtitle: [destination, badge ? `Badge: ${badge}` : undefined].filter(Boolean).join(' • '),
       }
     },
   },

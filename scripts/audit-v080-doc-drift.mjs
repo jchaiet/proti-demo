@@ -115,6 +115,42 @@ export function audit(root) {
     }
   }
 
+  // README is the public entry point and can drift even when docs/ is current.
+  const readme = readIfPresent(join(root, "README.md"));
+  if (readme) {
+    for (const match of readme.matchAll(/mino-ui-\d+\.\d+\.\d+\.tgz/g)) {
+      if (minoFile && match[0] !== minoFile) {
+        add(
+          "STALE_MINO_VERSION",
+          `README refers to ${match[0]}; manifest references ${minoFile}`,
+          "README.md",
+        );
+      }
+    }
+    const rootPackage = readIfPresent(join(root, "package.json"));
+    if (rootPackage) {
+      try {
+        const releaseVersion = JSON.parse(rootPackage).version;
+        const target = readme.match(
+          /\*\*Release target: v(\d+\.\d+\.\d+)/,
+        )?.[1];
+        if (releaseVersion && target && target !== releaseVersion) {
+          add(
+            "STALE_README_RELEASE_TARGET",
+            `README targets v${target}; root package declares ${releaseVersion}`,
+            "README.md",
+          );
+        }
+      } catch {
+        add(
+          "MANIFEST_UNREADABLE",
+          "Could not parse root package.json",
+          "package.json",
+        );
+      }
+    }
+  }
+
   const componentDoc = readIfPresent(join(root, "docs/COMPONENTS.md"));
   const registry = readIfPresent(join(root, "studio/schemaTypes/index.ts"));
   if (componentDoc && registry) {

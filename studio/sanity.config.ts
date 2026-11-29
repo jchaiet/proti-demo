@@ -141,6 +141,20 @@ export default defineConfig({
       },
 
       {
+        id: 'modal-scoped',
+        title: 'Modal',
+        schemaType: 'modal',
+        parameters: [
+          {name: 'siteId', type: 'string'},
+          {name: 'locale', type: 'string'},
+        ],
+        value: ({siteId, locale}: {siteId: string; locale: string}) => ({
+          site: {_type: 'reference', _ref: siteId},
+          locale,
+        }),
+      },
+
+      {
         id: 'singleton-scoped',
         title: 'Singleton',
         schemaType: 'singleton',

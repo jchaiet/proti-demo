@@ -41,5 +41,10 @@ describe('Singleton previews and authoring guidance', () => {
     expect(singletonType.fields.find(({name}) => name === 'component')?.description).toContain(
       'updates',
     )
+    expect(singletonType.validation).toBeTypeOf('function')
+    expect(singletonType.fields.find(({name}) => name === 'site')?.description).toContain('Used On')
+    expect(singletonType.fields.find(({name}) => name === 'locale')?.description).toContain(
+      'Used On',
+    )
   })
 })

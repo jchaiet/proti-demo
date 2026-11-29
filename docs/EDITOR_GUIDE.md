@@ -1,6 +1,6 @@
 # Sanity content editor guide
 
-This guide covers the main tasks for non-developer editors using Proti Studio. The instructions reflect the v0.7.0 authoring features, including Notice, Metrics and conditional Forms. Field availability is controlled by the current Studio schemas. Field names and available sections are defined in `studio/schemaTypes/`.
+This guide covers the main tasks for non-developer editors using Proti Studio. The instructions cover current authoring workflows, including Notice, Metrics, conditional Forms, reusable Singletons and Modals, and navigation destinations. Field availability is controlled by the current Studio schemas. Field names and available sections are defined in `studio/schemaTypes/`.
 
 ## 1. Choose the correct Site and Locale
 
@@ -65,11 +65,29 @@ Metrics do not animate. See [Component catalogue](COMPONENTS.md) for variants an
 
 ## 9. Navigation
 
-Create or edit the locale's Header Navigation and Footer Navigation, compose a Navigation Set, then assign it as the Site default or a Page override. For translated navigation, use the translation action where available and review target-locale internal links before publishing. Missing translated Pages should not be silently replaced with source-locale links.
+Create or edit the locale's Header Navigation and Footer Navigation, compose a Navigation Set, then assign it as the Site default or a Page override. A Header item's **Navigation Type** determines which branch renders: Link, Dropdown, or Mega Menu. Saved values in a hidden branch are not active. In Link mode, finish the selected destination (Internal Page, External URL, Email, Phone, or Anchor). Dropdown/Mega Menu children and Footer/Social links also require complete destinations. Navigation previews identify destinations and flag unavailable internal Page titles.
+
+Site/Locale reference filters prevent choosing incompatible Pages, while document-level checks also catch stale links after a Header or Footer assignment changes. Review warnings for missing or cross-Site/Locale internal Pages, then verify all visible destinations. For translated navigation, use the translation action where available and review target-locale internal links before publishing; missing translated Pages should not silently fall back to source-locale links.
 
 ## 10. CTA Groups, reusable content and Modals
 
-CTA Groups organize action items, their alignment and stacking. CTAs can link to pages/external destinations or open reusable Modals. When editing a Modal, verify the actual CTA opens it, and test Escape/close behavior and background scroll locking. Singleton blocks reuse centrally authored content; be aware that updates affect every place where it is referenced.
+CTA Groups organize action items, their alignment and stacking. CTAs can link to pages/external destinations or open reusable Modals. A Modal CTA can select only an existing Modal assigned to the same Site and Locale. If its selection is missing or its name cannot be resolved, inspect the CTA reference before publishing. When editing a Modal, verify the actual CTA opens it, and test Escape/close behavior and background scroll locking. Singleton blocks reuse centrally authored content; updates affect every place where they are referenced.
+
+### Manage a reusable Modal safely
+
+1. Open **Modals → Site → Locale**, choose a Modal, and inspect **Used On** before changing its content, Key, Site, or Locale. Use **Edit** to open the existing Modal editor.
+2. **Used On** lists documents containing stored references to the Modal: Pages, Blogs, Header Navigation, Singletons, or other Modals. Draft and published versions are deduplicated, with drafts preferred. You can open a referring document directly.
+3. Entries from another Site or Locale are labeled **Different Site/Locale**. A warning on the Modal highlights such references; repair the referring CTA or restore compatible assignments before publishing. This is editorial guidance, not an automatic migration.
+4. Review all affected CTA placements and test the Modal open/close behavior. Shared Modal edits affect every active CTA that targets the same document.
+5. **Used On** searches stored references, including references retained in hidden CTA fields after an editor changes its Action Type. An entry may therefore be a historical or inactive reference; inspect its CTA before assuming the Modal opens there. **Used On (0)** does not include external references outside Studio.
+
+### Manage a reusable Singleton safely
+
+1. Open **Singletons → Site → Locale**, choose the Singleton, then inspect **Used On** before modifying its component or publishing. The list shows referring Pages and Blogs (including draft placements) and lets you open them directly.
+2. **Used On** includes referring documents even if they no longer match the Singleton's Site/Locale. Such entries are labeled **Different Site/Locale**; repair the assignment or remove the reference on the affected Page/Blog.
+3. Edit the Singleton's single component and preview all affected Pages/Blogs. Publishing the Singleton can change every placement; a draft-only placement should still be reviewed before it is published.
+4. Keep the **Key** stable across translations and avoid changing the **Site** or **Locale** of a Singleton already in use. Studio warns when any existing Page/Blog reference would be out of scope after an assignment change. The warning helps identify incompatible references but does not automatically migrate them.
+5. If **Used On (0)** is shown, no Page or Blog currently references the Singleton in the Studio's draft view. This does not account for references in external services or older data exports.
 
 ## 11. Translation workflow
 

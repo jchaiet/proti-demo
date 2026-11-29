@@ -2,7 +2,7 @@
 
 The canonical schema registry is `studio/schemaTypes/index.ts`. Document types live in `studio/schemaTypes/documents/`, reusable blocks in `blocks/`, UI objects in `objects/`, and form field definitions in `forms/`.
 
-**Setup note:** New v0.4 projects first seed a Site (optionally minimal default-locale Home/navigation) using `pnpm proti:seed --starter-content`; published Site domains must include `localhost` for local/CI routing as well as the live hostname. See [Project Initialization](PROJECT_INITIALIZATION.md).
+**Setup note:** New independent Proti projects first seed a Site (optionally minimal default-locale Home/navigation) using `pnpm proti:seed --starter-content`; published Site domains must include `localhost` for local/CI routing as well as the live hostname. See [Project Initialization](PROJECT_INITIALIZATION.md).
 
 ## Core documents
 
@@ -25,7 +25,13 @@ The canonical schema registry is `studio/schemaTypes/index.ts`. Document types l
 
 Pages are listed by Site, Locale, and hierarchy. A homepage is marked with `isHomepage`; other pages use a URL Segment with an optional parent. The actual path is composed from parent segments, so the child `widget` under `products` becomes `/products/widget` in the default locale. See [Translations](TRANSLATIONS.md) for prefixes.
 
-The Page schema offers **Hero, Carousel, Accordion, Content, Notice / Callout, Metrics / Statistics, Tabs, Form, Grid, Document List, and Singleton Reference** sections. Blogs offer **Content, Notice, Metrics, Rich Text, Carousel, Accordion, Tabs, Grid, Form, Document List, Poll, and Singleton Reference**. Reusable Singletons also support Notice and Metrics; Modal content supports Notice (but not Metrics in the v0.7.0 schema). The exact available lists are defined in each document schema, not assumed to be identical.
+The Page schema offers **Hero, Carousel, Accordion, Content, Notice / Callout, Metrics / Statistics, Tabs, Form, Grid, Document List, and Singleton Reference** sections. Blogs offer **Content, Notice, Metrics, Rich Text, Carousel, Accordion, Tabs, Grid, Form, Document List, Poll, and Singleton Reference**. Reusable Singletons also support Notice and Metrics; Modal content supports Notice (but not Metrics in the current schema). The exact available lists are defined in each document schema, not assumed to be identical.
+
+Navigation Link objects have an active destination type (Internal Page, External URL, Email, Phone, or Anchor). Shared required-link validators require the selected destination value; a stale value from another hidden type does not count. Header Navigation items use explicit Link / Dropdown / Mega Menu modes; for legacy items without `mode`, the existing link-or-children fallback remains supported. Editor previews display active destinations and indicate unresolved internal Page titles. Navigation Set / Page-override Site+Locale reference validation and document-level internal-Page checks remain unchanged.
+
+Reusable **Modals** are selected by CTA actions in matching Site/Locale documents; the underlying Modal document and CTA `modal` reference shape remain unchanged. In Studio, the Modal **Used On** pane discovers stored references from Pages, Blogs, Header Navigation, Singletons, and other Modals across Sites/Locales and labels incompatible placements. A non-blocking warning highlights assignment mismatches when editing a referenced Modal. Because hidden CTA fields can retain old references, Used On is an inventory of stored references, not a guarantee that every referencing CTA is currently active. See [Editor Guide](EDITOR_GUIDE.md) for the editing workflow.
+
+Reusable **Singletons** contain exactly one block and are referenced from Page/Blog content in the same Site and Locale. The Studio **Used On** pane lists every referring Page/Blog, including ones whose Site or Locale no longer matches (marked **Different Site/Locale**). A document-level warning flags such mismatches when editing a Singleton, helping prevent accidental reassignment from silently hiding placements. Existing records and reference shapes are unchanged; see [Editor Guide](EDITOR_GUIDE.md) for safe editing steps.
 
 Use descriptive semantic headings. `studio/schemaTypes/validation/headingQuality.ts` validates page/blog heading quality and uses the Portable Text heading levels (H1–H6), rather than inferring an HTML level from which block the editor selected.
 

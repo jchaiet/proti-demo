@@ -91,3 +91,20 @@ test("unreleased hypothetical Notice language is flagged for registered Notice",
     fx.done();
   }
 });
+
+test("README Mino reference and release target must agree with manifests", () => {
+  const fx = makeFixture();
+  try {
+    fx.write("package.json", JSON.stringify({ version: "0.8.0" }));
+    fx.write(
+      "README.md",
+      "**Release target: v0.4.0.**\nWeb uses `web/mino-ui-0.0.3.tgz`.\n",
+    );
+    const p = run(fx.root, "--strict");
+    assert.equal(p.status, 1, p.stdout + p.stderr);
+    assert.match(p.stdout, /STALE_MINO_VERSION \[README\.md\]/);
+    assert.match(p.stdout, /STALE_README_RELEASE_TARGET/);
+  } finally {
+    fx.done();
+  }
+});

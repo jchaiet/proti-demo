@@ -94,6 +94,16 @@ When a condition becomes false, the field or Fieldset disappears, hidden answers
 
 For a future block, add its Studio schema and registry entry, expose it in the intended Page/Blog/Singleton/Modal content arrays, project it in the relevant GROQ queries, add CMS types and mapper, register it in `BlockRenderer`, and add focused tests and a gated visual fixture. Follow the working Notice and Metrics implementations above rather than copying the obsolete hypothetical Notice stub.
 
+**First make the data contract explicit:**
+
+1. Register a schema named `yourBlock` in `studio/schemaTypes/blocks/` and `studio/schemaTypes/index.ts`. Add it only to the document content arrays where editors should use it (`pageType`, `blogType`, `modalType`, or `singletonType`). Do **not** allow Singleton references inside Singletons.
+2. Export the matching `YOUR_BLOCK_FRAGMENT` from `web/src/sanity/fragments/blocks/index.ts`. Include that fragment in the Page/Blog/Modal query **for every document type that permits the block**, and in `web/src/sanity/fragments/blocks/singleton.ts` if it is reusable. Project the actual fields and shared `blockStyles`, not just `_type`.
+3. Define `CmsYourBlock` in `web/src/cms/types/blocks/`, export it through the block type barrel, and include it in `CmsReusableBlockData` in `web/src/cms/types/block.ts`. Preserve compatibility with existing saved records and optional fields.
+4. Add `mapYourBlock` in `web/src/cms/mappers/blocks/` and export it; render the mapped component in `web/src/components/BlockRenderer/index.tsx`. Decide what belongs in Proti adapters versus the reusable Mino UI package. Keep Mino's exported props aligned with the installed `web/mino-ui-*.tgz` package.
+5. Run `pnpm proti:blocks:check`, then Studio validation tests, Web mapper/renderer tests, and a gated visual/a11y fixture. The contract command also runs in `pnpm verify:quick` and `pnpm verify:all`.
+
+**What the automated check covers:** Studio block schema registration, document allow-lists, GROQ block discriminator and fragment references, CMS union/type exports, mapper exports/source, and `BlockRenderer` cases. It runs offline and never changes files. It deliberately does **not** prove that every nested CMS field is projected or that component props are correct; TypeScript, mapper unit tests, published-content tests, and visual tests remain essential. The Studio schemas and queries remain the source of truth—there is no manually maintained allow-list in the checker.
+
 ## Test and release checklist for component changes
 
 - **Unit/schema:** Run relevant Studio `vitest` validation tests and Web mapper/renderer tests; ensure absent legacy fields do not crash the page.

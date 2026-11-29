@@ -41,6 +41,22 @@ describe('CTA modal authoring contract', () => {
     expect(linkTypes).not.toContain('modal')
   })
 
+  it('provides actionable previews for unresolved Modal targets', () => {
+    const preview = ctaType.preview as {
+      prepare: (values: Record<string, unknown>) => {subtitle: string}
+    }
+
+    expect(preview.prepare({title: 'Get Started', actionType: 'modal'}).subtitle).toBe(
+      'Choose a Modal',
+    )
+    expect(
+      preview.prepare({title: 'Get Started', actionType: 'modal', modalRef: 'missing'}).subtitle,
+    ).toBe('Modal title unavailable — check reference')
+    expect(
+      preview.prepare({title: 'Get Started', actionType: 'modal', modalTitle: 'Welcome'}).subtitle,
+    ).toBe('Open modal: Welcome')
+  })
+
   it('switches the Link and Modal fields based on CTA actionType', () => {
     const link = field(ctaType, 'link')
     const modal = field(ctaType, 'modal')

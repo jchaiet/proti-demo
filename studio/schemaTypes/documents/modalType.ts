@@ -3,6 +3,7 @@ import {defineArrayMember, defineField, defineType} from 'sanity'
 import {ModalKeyInput} from '../../components/inputs/ModalKeyInput'
 import {PageLocaleInput} from '../../components/inputs/PageLocaleInput'
 import {validateModalKey} from '../validation/modalKey'
+import {validateModalUsageScope} from '../validation/modalUsageScope'
 import {validateSiteLocale} from '../validation/siteLocale'
 
 const modalContentMembers = [
@@ -18,6 +19,9 @@ export const modalType = defineType({
   name: 'modal',
   title: 'Modal',
   type: 'document',
+
+  validation: (rule) =>
+    rule.custom((document, context) => validateModalUsageScope(document, context)).warning(),
 
   groups: [
     {
@@ -38,7 +42,7 @@ export const modalType = defineType({
       type: 'string',
       group: 'content',
       description:
-        'Internal editor-facing name used to identify this Modal in Studio and CTA selectors. It is not rendered on the website.',
+        'Internal editor-facing name used to identify this shared Modal in Studio and CTA selectors. It is not rendered on the website. Review Used On before renaming a Modal that is already referenced.',
       validation: (rule) => rule.required().max(120),
     }),
 
@@ -112,7 +116,8 @@ export const modalType = defineType({
       title: 'Site',
       type: 'reference',
       group: 'assignment',
-      description: 'Website this Modal belongs to.',
+      description:
+        'Website this Modal belongs to. Changing Site can break existing CTA references; review Used On first.',
       to: [{type: 'site'}],
       validation: (rule) => rule.required(),
     }),
@@ -122,7 +127,8 @@ export const modalType = defineType({
       title: 'Locale',
       type: 'string',
       group: 'assignment',
-      description: 'Regional language version of this Modal.',
+      description:
+        'Regional language version of this Modal. Changing Locale can break existing CTA references; review Used On first.',
       components: {
         input: PageLocaleInput,
       },
