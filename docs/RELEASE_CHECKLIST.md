@@ -1,91 +1,62 @@
-# Proti v0.8.0 — Final Regression & Release Checklist
+# Proti v0.8.1 — Maintenance Release Checklist
 
-**Release status:** Candidate. This list tracks sign-off; passing local verification is not the same as a production release. Check boxes only when the corresponding evidence is available. Preserve historical release notes and the existing `CHANGELOG.md` entries.
+**Status:** Candidate. Check each item against the final release commit. Historical v0.8.0 notes and changelog entries remain intact.
 
-## 1. Release contents and version consistency
+## 1. Release contents
 
-- [ ] Root `package.json`, `web/package.json`, and `studio/package.json` all declare `0.8.0`.
-- [ ] Prepend the v0.8.0 entry to `CHANGELOG.md`, keeping all earlier release history intact.
-- [ ] Review [v0.8.0 release notes](releases/v0.8.0.md) and this checklist for accuracy.
-- [ ] The **independently versioned** Mino dependency remains `file:mino-ui-0.0.6.tgz`; the real tarball, Web manifest and single root `pnpm-lock.yaml` agree.
-- [ ] Run `pnpm install --frozen-lockfile` in a clean checkout after the version bump. Regenerate the lockfile only if the package manager requires it; don't change dependency versions solely for the Proti release.
-- [ ] No credentials, local environment files, generated reports, or unrelated changes are staged.
-- [ ] Run `node scripts/audit-v080-doc-drift.mjs --strict` and `node --test scripts/audit-v080-doc-drift.test.mjs` to catch documentation regressions.
+- [ ] Root, Web and Studio package versions are `0.8.1`; preserve installed dependency changes and the single root lockfile.
+- [ ] Web `next` and `eslint-config-next` are `16.4.5`; `@lhci/cli` is `0.16.1`.
+- [ ] The lockfile resolves the patched FTP chain (observed `basic-ftp` 6.2.6) and patched minimatch for affected paths (observed 11.0.1); no unnecessary FTP override.
+- [ ] Review targeted minimatch overrides and retain all unrelated workspace configuration. No global Vite or React override is introduced in this patch.
+- [ ] Mino UI remains `file:mino-ui-0.0.6.tgz` and its archive is present.
+- [ ] Prepend v0.8.1 changelog entry; update README release target and current release-notes link; review [release notes](releases/v0.8.1.md).
+- [ ] No temporary logging, custom LinkInput cleanup, redundant Full Bleed workaround, local env files, secrets, or audit output is staged.
 
-## 2. Local regressions and reproducible builds
+## 2. Verification
 
-From the monorepo root (with the repository's supported Node/pnpm versions):
+Run from the repository root. Stop the development server before building if it shares the build output directory.
 
 ```bash
 pnpm install --frozen-lockfile
+node scripts/audit-v080-doc-drift.mjs --strict
+pnpm audit
+pnpm audit --prod
 pnpm verify:all
 pnpm --dir studio build
-# Important: rebuild Web WITHOUT fixture mode before deploying.
 PROTI_VISUAL_FIXTURES=0 pnpm --dir web build
 ```
 
-- [x] `pnpm verify:all` — developer reported passing for Batch 3C (rerun after release-file changes and the version bump).
-- [ ] `pnpm verify:all` passes on the exact release candidate commit.
-- [ ] Studio production build passes on the exact release candidate commit.
-- [ ] Normal, **fixture-disabled** Web production build passes on the exact release candidate commit.
-- [ ] Root DX/initializer, Web/Studio unit tests, Web lint/typecheck, accessibility, fixture visual, Grid image, and Lighthouse budget checks remain green.
-- [ ] All visual differences are reviewed; no snapshots were updated merely to silence failures.
-- [ ] In a disposable clone, exercise project initialization and `pnpm proti:check` as applicable; **never** reset the maintained source repository.
+- [ ] Both audits report no known vulnerabilities; reassess any new findings rather than suppressing them.
+- [ ] Existing peer/deprecation warnings are documented in the release notes; investigate any new warnings or failures.
+- [ ] Full automated regression, lint/typecheck, visual, accessibility and performance checks pass.
+- [ ] Studio and normal fixture-disabled Web builds pass.
+- [ ] CMS-backed smoke tests pass separately from fixture tests (run `pnpm --dir web test:e2e:smoke` using the repository's CMS smoke environment).
 
-**Important:** `pnpm verify:all` produces a fixture-enabled Web build and does **not** run a normal deployable Web build, the Studio build, or CMS-backed smoke testing. Do not deploy its fixture build. Ensure production has no `PROTI_VISUAL_FIXTURES=1` environment setting.
+## 3. Studio and Web manual checks
 
-## 3. v0.8.0 reusable-content workflows (Studio)
+- [ ] Optional Full Bleed, Article and Resource cards in Grid/Carousel, and eligible image links: No Link is publishable, including when old destination values remain stored.
+- [ ] Internal Page → No Link removes clickability; returning to Internal Page restores the previous destination if it remains stored. Repeat for External URL.
+- [ ] A selected link type requires its own valid destination; inactive values cannot satisfy it. Required CTA and navigation links reject No Link; valid Modal CTAs still work.
+- [ ] Open and edit a Page, Rich Text, Singleton and other reusable content; publish a controlled change and verify Presentation/Visual Editing. Pay particular attention to Portable Text editing given the reported React peer warning.
+- [ ] Representative EN/ES Pages, Blogs, navigation, search, forms and polls remain functional. Verify SEO output and published revalidation.
 
-- [ ] **Singleton:** Create or inspect one shared Singleton used by at least two Pages/Blogs. Check `Used On` links, draft-first deduplication, and the `Different Site/Locale` label on mismatches.
-- [ ] **Singleton warnings:** Changing Site/Locale of a referenced Singleton surfaces non-blocking scope guidance; restoring the correct assignment keeps references usable.
-- [ ] **Modal:** Create a Modal in a Site/Locale section and verify its Site and Locale are preselected by the scoped template.
-- [ ] **Modal Used On:** Confirm stored references from Pages, Blogs, Header Navigation, Singletons, and Modals are shown and draft/published duplicates are grouped. Verify cross-scope labels and that hidden/historical CTA references are not misrepresented as confirmed active clicks.
-- [ ] **Modal CTA:** An existing valid Modal CTA still opens/closes correctly; missing/unresolved modal selections are identifiable in Studio previews; no reference shape changed.
-- [ ] **Navigation active links:** For Link, Dropdown, Mega Menu, Footer, and Social items, verify required destinations for **Internal Page, External URL, Email, Phone, Anchor**. A populated _inactive_ destination must not satisfy the selected type's validation.
-- [ ] **Navigation legacy data:** Existing Header modes and legacy link/children fallback still render and edit correctly. Review the previews when Page title references cannot resolve.
-- [ ] No Sanity document migration or Web API contract change is required by the v0.8.0 Studio workflow updates.
+## 4. CI, deploy and release
 
-## 4. Existing feature, security, and locale regression
-
-- [ ] Notice, Metrics, Grid, Tabs, Carousel, Document List, Search, Modal, Poll, and Form experiences still render and behave on representative desktop/mobile routes.
-- [ ] Conditional Forms show/hide and validate the correct branches; hidden fields are cleared and excluded at the submission endpoint. Re-test existing nonconditional Forms.
-- [ ] Webhook secrets, Form destinations, Poll duplicate-vote protection, search cache invalidation and preview permissions remain valid in the deployment environment.
-- [ ] EN/ES translation selector, canonical/hreflang, metadata, JSON-LD/structured data, sitemap and robots are correct.
-- [ ] The single root lockfile and local Mino 0.0.6 tarball remain consistent, with no accidental package upgrade.
-- [ ] Security dependency audit findings are reviewed and exceptions documented.
-
-## 5. CI and release PR sign-off
-
-- [ ] Release PR checks are green: root/DX, Web lint/typecheck/build/unit tests, Studio test/build, CMS-backed Playwright smoke, fixture visuals/accessibility, and Lighthouse workflows.
-- [ ] No required jobs are unexpectedly skipped; branch protections are satisfied.
-- [ ] Git diff contains only intentional source, version, documentation, or lockfile changes.
-- [ ] No secrets or environment-specific credentials appear in diffs or logs.
-
-## 6. Deploy and production smoke (before tagging)
-
-Use safe test content and avoid disturbing live customer submissions or votes.
-
-- [ ] Deploy the intended release commit to Web (when redeploying), with fixture mode **disabled**, then Studio; verify both report the expected commit/build.
-- [ ] A representative Page, Blog, and Author route works; EN/ES exact translations, canonical URLs and hreflang are correct.
-- [ ] In production Studio, confirm Singleton/Modal `Used On` and reference warnings for safe test documents; confirm the scoped Modal creation workflow.
-- [ ] Validate a Header link, Dropdown/Mega Menu child, Footer/Social link, and Modal CTA in Studio and on the published site.
-- [ ] Publish a safe update to reusable content; verify expected Web content refresh via signed Sanity revalidation (and preview access stays private).
-- [ ] Submit a controlled Form; confirm destination delivery and visible-field-only payload. Confirm a test Poll first vote, repeat vote, refresh and results state.
-- [ ] `/visual-fixtures/*` is inaccessible on production; no unexpected 4xx/5xx or client/server console errors occur during smoke.
-
-## 7. Release and rollback record
-
-Complete only after the release PR is merged to `main`, CI is green, and deployed smoke passes:
+- [ ] Review git diff and lockfile; CI green on the release candidate, including CMS smoke and fixture/Lighthouse workflows.
+- [ ] Merge and deploy the intended Web and Studio commit. Fixture mode disabled in production.
+- [ ] Production smoke: linked/unlinked cards, required navigation, preview, safe publish/revalidation, representative page, form and poll checks; fixture routes return 404. Review runtime errors.
+- [ ] Update candidate wording in README and release notes as part of the release workflow; ensure any final metadata commit is also verified and the tag identifies the deployed commit.
+- [ ] Record the release SHA, Web/Studio deployment identifiers and rollback target.
 
 ```bash
 git checkout main
 git pull --ff-only
 git status --short
-# Check that HEAD is exactly the verified + deployed commit.
-git tag -a v0.8.0 -m "Proti v0.8.0"
-git push origin v0.8.0
+# Confirm HEAD is the verified and deployed release commit.
+git tag -a v0.8.1 -m "Proti v0.8.1 — Dependency Security Maintenance & Optional Links"
+git push origin v0.8.1
 ```
 
-- [ ] The annotated `v0.8.0` tag points to the verified production commit.
-- [ ] Publish the GitHub Release using `docs/releases/v0.8.0.md` after changing its status from candidate to released.
-- [ ] Record the commit SHA, Web deployment, Studio deployment, release URL, and rollback target.
+- [ ] Publish the GitHub Release from `docs/releases/v0.8.1.md` and mark it latest (not a prerelease).
+
+Next milestone: v0.9.0 Batch 1A — Application and API Boundaries.

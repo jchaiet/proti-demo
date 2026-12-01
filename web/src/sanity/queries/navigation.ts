@@ -1,16 +1,4 @@
-const LINK_PROJECTION = `
-  type,
-
-  internalPage {
-    _ref
-  },
-
-  externalUrl,
-  openInNewTab,
-  email,
-  phone,
-  anchor
-`;
+import { LINK_FRAGMENT as LINK_PROJECTION } from "../fragments/link";
 
 const CTA_PROJECTION = `
   _key,

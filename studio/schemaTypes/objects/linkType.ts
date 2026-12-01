@@ -1,5 +1,6 @@
 import {defineField, defineType} from 'sanity'
 
+import {validateLinkTypeSelection} from '../validation/linkDestination'
 import {validateInternalPageLink} from '../validation/internalPageLink'
 import {siteLocaleReferenceFilter} from '../validation/referenceFilters'
 import {validateWebUrl} from '../validation/webUrls'
@@ -18,10 +19,11 @@ export const linkType = defineType({
       title: 'Link Type',
       type: 'string',
 
-      initialValue: 'internal',
+      initialValue: 'none',
 
       options: {
         list: [
+          {title: 'No Link', value: 'none'},
           {
             title: 'Internal Page',
             value: 'internal',
@@ -47,7 +49,8 @@ export const linkType = defineType({
         layout: 'radio',
       },
 
-      validation: (Rule) => Rule.required(),
+      validation: (Rule) =>
+        Rule.custom((value, context) => validateLinkTypeSelection(value, context.parent)),
     }),
 
     defineField({
@@ -186,7 +189,7 @@ export const linkType = defineType({
 
       return {
         title: destination,
-        subtitle: type === 'none' ? 'Legacy Link' : type ? 'Link Destination' : 'Not configured',
+        subtitle: type === 'none' ? 'Not linked' : type ? 'Link Destination' : 'Not configured',
       }
     },
   },

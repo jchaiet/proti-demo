@@ -40,7 +40,7 @@ describe('Navigation preview UX', () => {
     expect(describeNavigationLink({type: 'internal', internalRef: 'page-a'})).toBe(
       'Page title unavailable — check reference',
     )
-    expect(describeNavigationLink({type: 'none'})).toContain('Legacy No Link')
+    expect(describeNavigationLink({type: 'none'})).toBe('No Link')
   })
 
   it('selects the correct nested Link fields in reusable navigation objects', () => {

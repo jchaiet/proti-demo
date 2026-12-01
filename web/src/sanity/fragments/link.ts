@@ -1,13 +1,15 @@
+// Project only the destination selected by the author. Hidden Sanity fields
+// can retain old values; they must never become active destinations.
 export const LINK_FRAGMENT = `
   type,
-
-  internalPage {
-    _ref
+  type == "internal" => {
+    internalPage { _ref }
   },
-
-  externalUrl,
-  email,
-  phone,
-  anchor,
-  openInNewTab
+  type == "external" => {
+    externalUrl,
+    openInNewTab
+  },
+  type == "email" => { email },
+  type == "phone" => { phone },
+  type == "anchor" => { anchor }
 `;
