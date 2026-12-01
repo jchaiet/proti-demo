@@ -31,7 +31,7 @@ export function describeNavigationLink(link: NavigationLinkPreview): string {
     case 'anchor':
       return link.anchor?.trim() ? `Anchor: #${link.anchor.trim()}` : 'Enter an Anchor'
     case 'none':
-      return 'Legacy No Link — choose a destination'
+      return 'No Link'
     default:
       return 'Choose a Link destination'
   }

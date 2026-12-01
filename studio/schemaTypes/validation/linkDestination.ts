@@ -18,6 +18,26 @@ function hasText(value: unknown): boolean {
   return typeof value === 'string' && value.trim().length > 0
 }
 
+/** Empty optional Link objects may contain Sanity metadata or default UI flags. */
+export function validateLinkTypeSelection(value: unknown, parent: unknown): true | string {
+  if (
+    typeof value === 'string' &&
+    ['none', 'internal', 'external', 'email', 'phone', 'anchor'].includes(value)
+  ) {
+    return true
+  }
+  if (value !== undefined && value !== null && value !== '') return 'Choose a valid Link Type.'
+  const link = parent as LinkValue | undefined
+  if (
+    [link?.internalPage?._ref, link?.externalUrl, link?.email, link?.phone, link?.anchor].some(
+      hasText,
+    )
+  ) {
+    return 'Choose a Link Type.'
+  }
+  return true
+}
+
 /** Only the selected destination type is active; stale hidden values do not count. */
 export function linkDestinationIssue(value: unknown): string | undefined {
   const link = value as LinkValue | null | undefined

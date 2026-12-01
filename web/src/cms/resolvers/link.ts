@@ -20,6 +20,7 @@ export async function resolveLink(
 ): Promise<ResolvedLink | undefined> {
   // A reference or Link object can be absent in legacy/incomplete CMS content.
   // Treat it as an unavailable destination rather than crashing the page.
+
   switch (link?.type) {
     case "none":
       return undefined;

@@ -18,12 +18,12 @@ function field(schema: {fields?: unknown}, name: string): FieldLike | undefined 
 }
 
 describe('CTA modal authoring contract', () => {
-  it('removes No Link from new shared Link authoring', () => {
+  it('defaults shared Link authoring to No Link', () => {
     const typeField = field(linkType, 'type')
     const values = typeField?.options?.list?.map((option) => option.value) ?? []
 
-    expect(values).toEqual(['internal', 'external', 'email', 'phone', 'anchor'])
-    expect(typeField?.initialValue).toBe('internal')
+    expect(values).toEqual(['none', 'internal', 'external', 'email', 'phone', 'anchor'])
+    expect(typeField?.initialValue).toBe('none')
   })
 
   it('adds an explicit Link or Open Modal CTA action selector', () => {

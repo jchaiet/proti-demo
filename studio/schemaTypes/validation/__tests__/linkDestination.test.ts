@@ -5,6 +5,7 @@ import {
   linkDestinationIssue,
   validateNavigationItemDestination,
   validateRequiredLink,
+  validateLinkTypeSelection,
 } from '../linkDestination'
 
 describe('link destination validation', () => {
@@ -15,6 +16,24 @@ describe('link destination validation', () => {
     {type: 'phone', phone: '+1 555 123 4567'},
     {type: 'anchor', anchor: 'overview'},
   ]
+
+  it('accepts empty optional links and explicit No Link', () => {
+    expect(validateLinkTypeSelection(undefined, undefined)).toBe(true)
+    expect(validateLinkTypeSelection(undefined, {_type: 'link', openInNewTab: false})).toBe(true)
+    expect(validateLinkTypeSelection('none', {externalUrl: 'https://example.com'})).toBe(true)
+    expect(validateRequiredLink(undefined)).not.toBe(true)
+    expect(validateRequiredLink({type: 'none'})).not.toBe(true)
+  })
+
+  it('requires a type when a destination has been entered', () => {
+    expect(validateLinkTypeSelection(undefined, {externalUrl: 'https://example.com'})).toBe(
+      'Choose a Link Type.',
+    )
+    expect(validateLinkTypeSelection('unknown', {})).toBe('Choose a valid Link Type.')
+    for (const link of complete) {
+      expect(validateLinkTypeSelection(link.type, link)).toBe(true)
+    }
+  })
 
   it('requires a target value for each supported link type', () => {
     for (const link of complete) {
