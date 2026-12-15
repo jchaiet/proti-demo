@@ -3,8 +3,13 @@ import { NextResponse } from "next/server";
 import { findPublishedForm } from "@/lib/forms/published-form";
 import { formOriginAllowed } from "@/lib/forms/origin";
 import { resolveFormWebhookDestination } from "@/lib/forms/destinations";
-import { validateFormValues } from "@/lib/forms/validation";
+import {
+  hasValidFormFieldsEnvelope,
+  validateFormValues,
+} from "@/lib/forms/validation";
 import { forwardFormSubmission } from "@/lib/forms/webhook";
+import { readBoundedRequestBody } from "@/lib/security/request-body";
+import { acquireFormSubmission } from "@/lib/forms/in-flight";
 import {
   logFormDiagnostic,
   type FormDiagnosticEvent,
@@ -12,10 +17,14 @@ import {
   type FormDiagnosticStage,
 } from "@/lib/forms/diagnostics";
 
+import { limitApiRequest } from "@/lib/security/rate-limit";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_BYTES = 40 * 1024;
+const BODY_TIMEOUT_MS = 10_000;
+const SUBMISSION_ID = /^[a-f0-9]{32}$/;
 const IDENTIFIER = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
 
 type SubmissionBody = {
@@ -25,6 +34,7 @@ type SubmissionBody = {
   locale?: unknown;
   fields?: unknown;
   honeypot?: unknown;
+  submissionId?: unknown;
 };
 
 function reply(
@@ -42,6 +52,9 @@ function reply(
 }
 
 export async function POST(request: Request) {
+  const throttled = limitApiRequest("formSubmit", request);
+  if (throttled) return throttled;
+
   if (!formOriginAllowed(request))
     return reply(
       "Submission origin is not allowed.",
@@ -56,36 +69,31 @@ export async function POST(request: Request) {
   ) {
     return reply("Expected JSON.", 415, "content_type_rejected", "request");
   }
-  const declaredSize = Number(request.headers.get("content-length") ?? 0);
-  if (declaredSize > MAX_BYTES)
-    return reply("Submission is too large.", 413, "body_too_large", "request");
-
   let body: SubmissionBody;
   try {
-    // A missing/forged Content-Length cannot bypass the payload limit.
-    // Read the stream only up to MAX_BYTES; never buffer an unlimited body.
-    const reader = request.body?.getReader();
-    if (!reader)
+    const bounded = await readBoundedRequestBody(
+      request,
+      MAX_BYTES,
+      BODY_TIMEOUT_MS,
+    );
+    if (bounded.status === "large")
+      return reply(
+        "Submission is too large.",
+        413,
+        "body_too_large",
+        "request",
+      );
+    if (bounded.status === "timeout")
+      return reply(
+        "Submission timed out. Please try again.",
+        408,
+        "body_timeout",
+        "request",
+      );
+    if (bounded.status !== "ok")
       return reply("Invalid request body.", 400, "invalid_body", "request");
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > MAX_BYTES) {
-        await reader.cancel().catch(() => undefined);
-        return reply(
-          "Submission is too large.",
-          413,
-          "body_too_large",
-          "request",
-        );
-      }
-      chunks.push(value);
-    }
     body = JSON.parse(
-      Buffer.concat(chunks, size).toString("utf8"),
+      new TextDecoder("utf-8", { fatal: true }).decode(bounded.bytes),
     ) as SubmissionBody;
   } catch {
     return reply("Invalid request body.", 400, "invalid_body", "request");
@@ -124,6 +132,42 @@ export async function POST(request: Request) {
       { headers: { "Cache-Control": "no-store" } },
     );
   }
+
+  if (!hasValidFormFieldsEnvelope(body.fields))
+    return reply("Invalid fields.", 400, "validation_rejected", "request");
+
+  const submissionId = body.submissionId;
+  if (
+    submissionId !== undefined &&
+    (typeof submissionId !== "string" ||
+      submissionId.length !== 32 ||
+      !SUBMISSION_ID.test(submissionId))
+  )
+    return reply(
+      "Invalid submission identifier.",
+      400,
+      "invalid_submission_id",
+      "request",
+    );
+
+  // Old clients have no deduplication key but still consume a capacity slot.
+  // Acquire before any Sanity or webhook work.
+  const scope = { formKey, blockKey, siteId, locale };
+  const guard = acquireFormSubmission(scope, submissionId);
+  if (guard.status === "duplicate")
+    return reply(
+      "This submission is already being processed. Please try again.",
+      409,
+      "submission_in_flight",
+      "request",
+    );
+  if (guard.status === "busy")
+    return reply(
+      "Form submissions are temporarily unavailable.",
+      503,
+      "submission_capacity",
+      "request",
+    );
 
   let stage: FormDiagnosticStage = "published_form";
   try {
@@ -179,6 +223,7 @@ export async function POST(request: Request) {
         siteId,
         locale,
         fields: validated.values,
+        ...(submissionId === undefined ? {} : { submissionId }),
         submittedAt: new Date().toISOString(),
       },
       destination,
@@ -203,5 +248,7 @@ export async function POST(request: Request) {
       stage,
       "error",
     );
+  } finally {
+    if (guard.status === "acquired") guard.release();
   }
 }

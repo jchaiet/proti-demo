@@ -58,6 +58,24 @@ async function createRepo({
     path.join(repo, "scripts", "proti-visual-fixtures.mjs"),
   );
 
+  await fs.copyFile(
+    new URL("./proti-sanity-api.mjs", import.meta.url),
+    path.join(repo, "scripts", "proti-sanity-api.mjs"),
+  );
+
+  await fs.copyFile(
+    new URL("./proti-integration-readiness.mjs", import.meta.url),
+    path.join(repo, "scripts", "proti-integration-readiness.mjs"),
+  );
+  const webhookValidator = "web/src/lib/forms/webhook-url.mjs";
+  await fs.mkdir(path.dirname(path.join(repo, webhookValidator)), {
+    recursive: true,
+  });
+  await fs.copyFile(
+    new URL(`../${webhookValidator}`, import.meta.url),
+    path.join(repo, webhookValidator),
+  );
+
   const config = {
     version: 1,
     projectName: "Acme Health",
@@ -119,8 +137,8 @@ async function createRepo({
 
   const tokenLines = includeTokens
     ? [
-        "SANITY_API_READ_TOKEN=read-token",
-        "SANITY_API_WRITE_TOKEN=write-token",
+        "SANITY_API_READ_TOKEN=proti-fixture-read-token",
+        "SANITY_API_WRITE_TOKEN=proti-fixture-write-token",
         "SANITY_REVALIDATE_SECRET=revalidate-secret",
       ]
     : [
@@ -234,6 +252,8 @@ function runCheck({ repo, baseUrl, environmentOverrides = {} }) {
         SANITY_STUDIO_PREVIEW_URL: "",
         SANITY_API_READ_TOKEN: "",
         SANITY_API_WRITE_TOKEN: "",
+        SANITY_API_SEED_TOKEN: "",
+        NODE_ENV: "test",
         PROTI_SANITY_API_BASE_URL: baseUrl,
         ...environmentOverrides,
       },
@@ -377,7 +397,10 @@ test("healthy setup passes", async () => {
 
     assert.equal(sanity.requests.length, 1);
 
-    assert.equal(sanity.requests[0].headers.authorization, "Bearer read-token");
+    assert.equal(
+      sanity.requests[0].headers.authorization,
+      "Bearer proti-fixture-read-token",
+    );
   } finally {
     await sanity.close();
     await removeRepo(repo);
@@ -819,6 +842,139 @@ test("warns when CI overrides the production Studio Presentation URL", async () 
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, /! CI Studio preview override/);
     assert.match(result.stdout, /overrides studio\/.env.production/);
+  } finally {
+    await sanity.close();
+    await removeRepo(repo);
+  }
+});
+
+test("connectivity reads anonymously when only write and seed credentials exist", async () => {
+  const { repo } = await createRepo();
+  const sanity = await startSanity();
+  try {
+    const envPath = path.join(repo, "web", ".env.local");
+    const source = await fs.readFile(envPath, "utf8");
+    await fs.writeFile(
+      envPath,
+      source.replace(
+        "SANITY_API_READ_TOKEN=proti-fixture-read-token",
+        "SANITY_API_READ_TOKEN=",
+      ),
+    );
+    const result = await runCheck({
+      repo,
+      baseUrl: sanity.baseUrl,
+      environmentOverrides: {
+        SANITY_API_WRITE_TOKEN: "proti-fixture-shell-poll-token",
+        SANITY_API_SEED_TOKEN: "proti-fixture-dedicated-seed-token",
+      },
+    });
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+    assert.equal(sanity.requests.length, 1);
+    assert.equal(sanity.requests[0].headers.authorization, undefined);
+    assert.doesNotMatch(
+      result.stdout + result.stderr,
+      /proti-fixture-shell-poll-token|proti-fixture-dedicated-seed-token|proti-fixture-write-token/,
+    );
+  } finally {
+    await sanity.close();
+    await removeRepo(repo);
+  }
+});
+
+test("connectivity prefers the shell Viewer and never retries with write credentials", async () => {
+  const { repo } = await createRepo();
+  const sanity = await startSanity({ status: 401 });
+  try {
+    const result = await runCheck({
+      repo,
+      baseUrl: sanity.baseUrl,
+      environmentOverrides: {
+        SANITY_API_READ_TOKEN: "  proti-fixture-shell-viewer-token  ",
+        SANITY_API_WRITE_TOKEN: "proti-fixture-shell-poll-token",
+        SANITY_API_SEED_TOKEN: "proti-fixture-dedicated-seed-token",
+      },
+    });
+    assert.notEqual(result.code, 0);
+    assert.equal(sanity.requests.length, 1);
+    assert.equal(
+      sanity.requests[0].headers.authorization,
+      "Bearer proti-fixture-shell-viewer-token",
+    );
+    assert.match(result.stdout, /Authentication failed/);
+    assert.doesNotMatch(
+      result.stdout + result.stderr,
+      /proti-fixture-shell-viewer-token|proti-fixture-shell-poll-token|proti-fixture-dedicated-seed-token/,
+    );
+  } finally {
+    await sanity.close();
+    await removeRepo(repo);
+  }
+});
+
+test("connectivity omits upstream error bodies", async () => {
+  const { repo } = await createRepo();
+  const sanity = await startSanity({ status: 500 });
+  try {
+    const result = await runCheck({ repo, baseUrl: sanity.baseUrl });
+    assert.notEqual(result.code, 0);
+    assert.match(result.stdout, /Sanity returned 500/);
+    assert.doesNotMatch(
+      result.stdout + result.stderr,
+      /Request failed|proti-fixture-read-token|proti-fixture-write-token/,
+    );
+  } finally {
+    await sanity.close();
+    await removeRepo(repo);
+  }
+});
+
+test("connectivity check rejects override with a non-fixture read credential before fetching", async () => {
+  const { repo, cleanupRoot } = await createRepo();
+  const sanity = await startSanity();
+  try {
+    const result = await runCheck({
+      repo,
+      baseUrl: sanity.baseUrl,
+      environmentOverrides: {
+        SANITY_API_READ_TOKEN: "untrusted-dummy-not-a-fixture",
+      },
+    });
+    assert.notEqual(result.code, 0);
+    assert.match(
+      result.stdout + result.stderr,
+      /requires a synthetic fixture credential/,
+    );
+    assert.doesNotMatch(
+      result.stdout + result.stderr,
+      /untrusted-dummy-not-a-fixture/,
+    );
+    assert.equal(sanity.requests.length, 0);
+  } finally {
+    await sanity.close();
+    await removeRepo(cleanupRoot);
+  }
+});
+
+test("live check reports incomplete Poll configuration without displaying the token", async () => {
+  const { repo } = await createRepo();
+  const sanity = await startSanity();
+  try {
+    const response = await runCheck({
+      repo,
+      baseUrl: sanity.baseUrl,
+      environmentOverrides: {
+        SANITY_API_WRITE_TOKEN: "proti-fixture-poll-writer",
+        POLL_VISITOR_SECRET: "",
+        POLL_ALLOWED_ORIGINS: "",
+      },
+    });
+    assert.equal(response.code, 0, response.stdout + response.stderr);
+    assert.match(response.stdout, /POLL_VISITOR_SECRET is missing/);
+    assert.doesNotMatch(
+      response.stdout + response.stderr,
+      /proti-fixture-poll-writer/,
+    );
   } finally {
     await sanity.close();
     await removeRepo(repo);

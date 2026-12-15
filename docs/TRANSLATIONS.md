@@ -13,7 +13,7 @@ Proti supports Site-configured locales with public URL prefixes for non-default 
 
 The relative content path stays the same when a direct translation exists. The default locale is deliberately unprefixed; a request explicitly including the default prefix is redirected to its canonical unprefixed form. Published routing uses the Site selected from the request host.
 
-**Historical compatibility:** older fixtures can contain locale aliases such as `us-es`; the implementation's preferred format is lowercase language-region (`es-us`). This matters when copying URL examples from older documentation.
+**Historical compatibility:** older fixtures can contain locale aliases such as `us-es`; the canonical CMS and URL format is lowercase language-region (`en-us`, `es-us`). Use this ordering in all new content, examples and fixtures. This matters when copying URL examples from older documentation.
 
 ## Exact translation rules
 

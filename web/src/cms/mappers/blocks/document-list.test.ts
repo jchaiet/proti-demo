@@ -338,6 +338,7 @@ it("uses the full resolver for an unsearched Dynamic list that includes Pages", 
       siteId: "site-proti",
       locale: "en-us",
       query: "",
+      perspective: "request",
       includeAllOnEmptyQuery: true,
       types: ["page", "blog"],
       respectSeoVisibility: false,
@@ -1174,3 +1175,156 @@ it("forwards manual ArticleCard image dimensions into DocumentList", async () =>
     thumbnailAlt: "Portrait of a person",
   });
 });
+
+it.each([
+  { query: "proticachebeta", respectSeoVisibility: true },
+  { query: "proticachebeta", respectSeoVisibility: false },
+  { query: "proticachebeta", respectSeoVisibility: undefined },
+  { query: "", respectSeoVisibility: true },
+])(
+  "applies the authored SEO visibility policy to Dynamic lists: %j",
+  async ({ query, respectSeoVisibility }) => {
+    mocks.searchContent.mockResolvedValue({
+      query,
+      locale: "en-us",
+      page: 1,
+      pageSize: 9,
+      total: 0,
+      totalPages: 0,
+      sort: "newest",
+      filters: { types: ["blog"], taxonomy: [], taxonomyMatch: "any" },
+      facets: { types: [], taxonomy: [] },
+      results: [],
+    });
+
+    const mapped = await mapDocumentListBlock(
+      asBlock({
+        _key: "search-list",
+        _type: "documentListBlock",
+        sourceMode: "dynamic",
+        dynamicContentTypes: ["blog"],
+        enableSearch: true,
+        respectSeoVisibility,
+      }),
+      { siteId: "site-proti", locale: "en-us", searchParams: { q: query } },
+    );
+
+    expect(mocks.searchContent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query,
+        perspective: "request",
+        respectSeoVisibility: respectSeoVisibility === true,
+        includeAllOnEmptyQuery: !query,
+      }),
+    );
+    expect(mocks.resolveDynamicDocumentList).not.toHaveBeenCalled();
+    expect(mapped.props.documents).toEqual([]);
+    expect(mapped.serverState?.totalResults).toBe(0);
+  },
+);
+
+it.each([
+  { query: "first", visualEditing: false, enabled: true },
+  { query: "first", visualEditing: true, enabled: false },
+  { query: "", visualEditing: false, enabled: false },
+])(
+  "passes responsive image props only for active non-preview searches: %j",
+  async ({ query, visualEditing, enabled }) => {
+    const imageSrcSet =
+      "https://cdn.example.com/card-320.jpg 320w, https://cdn.example.com/card-768.jpg 768w";
+    const image = {
+      imageUrl: "https://cdn.example.com/card-960.jpg",
+      imageSrcSet,
+      imageAlt: "Card cover",
+      imageWidth: 960,
+      imageHeight: 540,
+    };
+    mocks.searchContent.mockResolvedValue({
+      query,
+      locale: "en-us",
+      page: 1,
+      pageSize: 9,
+      total: 4,
+      totalPages: 1,
+      sort: "relevance",
+      filters: {
+        types: ["page", "resource"],
+        taxonomy: [],
+        taxonomyMatch: "any",
+      },
+      facets: { types: [], taxonomy: [] },
+      results: [
+        { id: "page", type: "page", title: "Page", href: "/page", ...image },
+        {
+          id: "resource",
+          type: "resource",
+          title: "Resource",
+          href: "/resource",
+          ...image,
+        },
+        {
+          id: "fallback",
+          type: "page",
+          title: "Fallback",
+          href: "/fallback",
+          ...image,
+          imageSrcSet: undefined,
+        },
+        {
+          id: "none",
+          type: "page",
+          title: "No image",
+          href: "/none",
+          imageSrcSet,
+        },
+      ],
+    });
+
+    const mapped = await mapDocumentListBlock(
+      asBlock({
+        _key: "search-list",
+        _type: "documentListBlock",
+        sourceMode: "dynamic",
+        dynamicContentTypes: ["page", "resource"],
+        enableSearch: true,
+        respectSeoVisibility: true,
+      }),
+      {
+        siteId: "site-proti",
+        locale: "en-us",
+        visualEditing,
+        searchParams: { q: query },
+      },
+    );
+
+    expect(mocks.searchContent).toHaveBeenCalledTimes(1);
+    const options = mocks.searchContent.mock.calls[0][0];
+    expect(options.includeResponsiveImages).toBe(enabled ? true : undefined);
+    expect(options.perspective).toBe("request");
+    expect(options.respectSeoVisibility).toBe(true);
+    expect(mocks.resolveDynamicDocumentList).not.toHaveBeenCalled();
+    expect(mapped.props.documents).toHaveLength(4);
+    for (const document of mapped.props.documents.slice(0, 2)) {
+      expect(document).toMatchObject({
+        thumbnail: image.imageUrl,
+        thumbnailAlt: image.imageAlt,
+        thumbnailWidth: 960,
+        thumbnailHeight: 540,
+      });
+      if (enabled) {
+        expect(document.cardProps).toEqual({
+          imageSrcSet,
+          imageSizes: "auto, 100vw",
+        });
+      } else {
+        expect(document.cardProps).toBeUndefined();
+      }
+    }
+    expect(mapped.props.documents[0].cardType).toBe("article");
+    expect(mapped.props.documents[1].cardType).toBe("resource");
+    expect(mapped.props.documents[2].cardProps).toBeUndefined();
+    expect(mapped.props.documents[2].thumbnail).toBe(image.imageUrl);
+    expect(mapped.props.documents[3].cardProps).toBeUndefined();
+    expect(mapped.serverState?.totalResults).toBe(4);
+  },
+);

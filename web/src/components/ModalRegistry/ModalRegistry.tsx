@@ -1,5 +1,6 @@
 import { BlockRenderer } from "@/components/BlockRenderer";
 import { getModals } from "@/sanity/queries/modal";
+import { normalizeModalId, selectReachableModals } from "./modal-selection";
 
 import {
   ModalRegistryClient,
@@ -10,17 +11,20 @@ export interface ModalRegistryProps {
   siteId: string;
   locale: string;
   visualEditing?: boolean;
-}
-
-function cleanId(id?: string): string {
-  return id?.replace(/^drafts\./, "") ?? "";
+  /** Undefined retains the full registry; an empty list means no known CTAs. */
+  requestedModalIds?: readonly string[];
 }
 
 export async function ModalRegistry({
   siteId,
   locale,
   visualEditing = false,
+  requestedModalIds,
 }: ModalRegistryProps) {
+  // Preview must keep the full registry for live editing and newly authored CTAs.
+  const scope = visualEditing ? undefined : requestedModalIds;
+  if (scope?.length === 0) return null;
+
   const modals = await getModals({
     siteId,
     locale,
@@ -31,9 +35,9 @@ export async function ModalRegistry({
     return null;
   }
 
-  const entries = modals
+  const entries = selectReachableModals(modals, scope)
     .map<ModalRegistryEntry | null>((modal) => {
-      const id = cleanId(modal._id);
+      const id = normalizeModalId(modal._id);
 
       if (!id) {
         return null;
@@ -63,5 +67,12 @@ export async function ModalRegistry({
     return null;
   }
 
-  return <ModalRegistryClient modals={entries} />;
+  // A changed route scope must not resurrect a previously open modal when
+  // navigating back. Keep the same key when the available IDs are unchanged.
+  const registryKey =
+    scope === undefined
+      ? undefined
+      : JSON.stringify([siteId, locale, entries.map((entry) => entry.id)]);
+
+  return <ModalRegistryClient key={registryKey} modals={entries} />;
 }

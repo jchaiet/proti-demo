@@ -26,7 +26,7 @@ The original/source repository and every new independent implementation are diff
 
 ## Runtime and environment boundaries
 
-- **Web** (`web/.env.local` locally; Vercel env in production): Sanity project/dataset/Studio URL; read/write tokens and revalidation secret are server-only.
+- **Web** (`web/.env.local` locally; Vercel env in production): Sanity project/dataset/Studio URL; write tokens and revalidation secret are server-only; the read token is intentionally available to Draft Mode browsers through Sanity Live. See [Secret exposure regression](SECRET_EXPOSURE.md).
 - **Studio shared** (`studio/.env.local`): project/dataset/title and optional App ID for environment-driven Studio CLI deployment.
 - **Studio mode** (`studio/.env.development`, `.env.production`): public Web Presentation URLs for each mode, tracked without secrets. Production changes require Studio redeployment.
 - **Routing**: a Site document resolves by hostname, `localhost` distinct from `127.0.0.1`; new projects include localhost for dev/CI and use the actual production hostname as canonical.
@@ -35,11 +35,17 @@ The original/source repository and every new independent implementation are diff
 ## Request → rendered page
 
 1. A request reaches the Next.js optional catch-all route, `web/src/app/[[...path]]/page.tsx`.
-2. Request host selects the Site via `web/src/sanity/queries/site.ts`. **Site domains are hostnames**; `localhost` and `127.0.0.1` are different host matches.
+2. The validated `Host` header selects the Site via `web/src/lib/security/request-host.ts` and `web/src/sanity/queries/site.ts`. **Site domains are hostnames**; `localhost` and `127.0.0.1` are different host matches. Layout, page, metadata, not-found, Search, sitemap and robots share this policy.
 3. `web/src/lib/routing/locale.ts` interprets an optional locale prefix. The Site default locale has **no public prefix**.
 4. `web/src/cms/resolvers/route.ts` applies route precedence: CMS redirect → explicitly prefixed default-locale canonical redirect → Author → Blog taxonomy → Blog detail → Page → not found. Reserved content routes do not fall through to arbitrary Pages.
 5. Sanity queries load published (or Draft Mode) content. CMS resolvers and mappers create models consumed by templates and `BlockRenderer`.
 6. Metadata and JSON-LD are built separately from page rendering. `SiteLayout` composes navigation, header utilities, and modals.
+
+## Request host boundary
+
+The shared request-host utility accepts a single HTTP authority, normalizes DNS casing and a terminal dot, validates the port, and supplies both full host and port-free hostname for existing exact Site domain lookups. It rejects missing or malformed hosts, URLs, credentials, paths, ambiguous numeric IP aliases and comma-separated lists before Sanity lookup. It ignores `X-Forwarded-Host` and `Forwarded`, even when `Host` is absent. Syntactic validation is not authorization: a valid host must still match a configured Site domain. Unknown domains do not fall back to another Site. The configured `canonicalDomain` remains authoritative for public URLs.
+
+Vercel documents its forwarded host as identical to `Host` (see [Vercel request headers](https://vercel.com/docs/headers/request-headers)). Other reverse proxies must preserve and validate the public `Host` header and prevent unauthorized ingress; no forwarded-host opt-in is provided. Preview domains must be configured on the relevant Site. Runtime normalization accepts bracketed IPv6, but the current Studio domain validator does not permit IPv6 literals; end-to-end IPv6 authoring is not part of this batch. Forms/Polls retain their separate origin allowlists and Draft Mode retains its existing preview/redirect checks; a valid request host must not be treated as authorization for those endpoints.
 
 ## Data and ownership boundaries
 
@@ -55,7 +61,9 @@ See [Content Model](CONTENT_MODEL.md), [Translations](TRANSLATIONS.md), and [Com
 
 ## Published, draft, and cache behavior
 
-`web/src/sanity/fetch.ts` uses published perspective for ordinary requests. During local development, published fetches opt out of persistent caching. Production published fetches use caching that the Sanity webhook invalidates. Draft Mode requires a server-side read token and uses Sanity Live for Presentation/visual editing. The public revalidation API validates a signed webhook and invalidates affected paths, including dependencies and old/new paths for route changes.
+`web/src/sanity/fetch.ts` uses published perspective for ordinary requests. During local development, published fetches opt out of persistent caching. Production published fetches use a 300-second fallback revalidation interval with Sanity webhook invalidation as the primary mechanism. Direct published SEO/URL/redirect readers use the same interval; explicit overrides and fresh security/invalidation reads are unchanged. The interval is not a hard freshness guarantee. Draft Mode requires a server-side read token and uses Sanity Live for Presentation/visual editing. The public revalidation API validates a signed webhook and invalidates affected paths, including dependencies and old/new paths for route changes.
+
+**Public Search perspective:** `/api/search` always reads published Site configuration, search documents (including referenced content), and Taxonomy, even when the browser has an active Draft Mode session. The shared `searchContent()` resolver defaults to `published`; only trusted server-side editorial callers may opt into `perspective: "request"`, which inherits authenticated Draft Mode through `sanityFetch()`. The Dynamic Document List mapper uses that option to preserve preview behavior. Do not derive this option from visitor query parameters. Public Search uses the tagged 60-second published Site lookup and source dataset caches in normal production requests and bypasses them in development and Draft Mode without reading drafts. Request-perspective Dynamic Document Lists using the full Search resolver share the same published source cache in production when Draft Mode is explicitly off; otherwise they retain render-local reads and inherited preview perspective. Lightweight and manual lists are unchanged. Final Search responses remain uncached. See [Published Search dataset cache](SEARCH_DATASET_CACHE.md).
 
 Do not use a local `pnpm start` instance as proof that a remotely configured webhook works; verify webhook updates on the deployed endpoint. See [Deployment](DEPLOYMENT.md).
 

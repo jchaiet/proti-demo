@@ -51,6 +51,6 @@ pnpm test:proti
 pnpm test:proti:integration
 ```
 
-The check tests use a mock local Sanity API; no production Sanity changes occur. `PROTI_SANITY_API_BASE_URL` is a test-only override and should not be set for normal use.
+The check tests use a mock local Sanity API; no production Sanity changes occur. `PROTI_SANITY_API_BASE_URL` is a test-only override restricted to numeric loopback HTTP, `NODE_ENV=test`, and synthetic `proti-fixture-...` credentials or anonymous access. Leave it unset for normal use.
 
 See [Project Initialization](PROJECT_INITIALIZATION.md), [Configuration](CONFIGURATION.md), and [Initializer Tests](INITIALIZER_TESTS.md).

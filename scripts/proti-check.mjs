@@ -2,7 +2,13 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+import { checkIntegrationReadiness } from "./proti-integration-readiness.mjs";
 import { visualBaselinePaths } from "./proti-visual-fixtures.mjs";
+
+import {
+  getSanityApiBaseUrl,
+  SanityApiConfigurationError,
+} from "./proti-sanity-api.mjs";
 
 const ROOT = process.cwd();
 const API_VERSION = "2026-08-21";
@@ -114,16 +120,6 @@ function normalizeLocales(locales) {
   return (Array.isArray(locales) ? locales : [])
     .map(({ code, label }) => `${code}:${label ?? ""}`)
     .sort();
-}
-
-function getApiBaseUrl(projectId) {
-  const override = process.env.PROTI_SANITY_API_BASE_URL?.trim();
-
-  if (override) {
-    return override.replace(/\/+$/, "");
-  }
-
-  return `https://${projectId}.api.sanity.io`;
 }
 
 function validateConfig(config) {
@@ -266,10 +262,8 @@ async function checkSanitySite({ config, webEnv }) {
   const documentId = `site-${config.site.key}`;
 
   const token =
-    process.env.SANITY_API_READ_TOKEN ||
-    webEnv.SANITY_API_READ_TOKEN ||
-    process.env.SANITY_API_WRITE_TOKEN ||
-    webEnv.SANITY_API_WRITE_TOKEN ||
+    process.env.SANITY_API_READ_TOKEN?.trim() ||
+    webEnv.SANITY_API_READ_TOKEN?.trim() ||
     "";
 
   const headers = {
@@ -280,14 +274,13 @@ async function checkSanitySite({ config, webEnv }) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const url =
-    `${getApiBaseUrl(projectId)}` + `/v${API_VERSION}/data/query/${dataset}`;
-
   let response;
 
   try {
+    const url = `${getSanityApiBaseUrl(projectId, token)}/v${API_VERSION}/data/query/${dataset}`;
     response = await fetch(url, {
       method: "POST",
+      redirect: "error",
       headers,
       body: JSON.stringify({
         query: `*[_type == "site" && _id == $id][0]{
@@ -307,7 +300,7 @@ async function checkSanitySite({ config, webEnv }) {
   } catch (error) {
     fail(
       "Sanity connectivity",
-      error instanceof Error
+      error instanceof SanityApiConfigurationError
         ? error.message
         : "Unable to reach the Sanity API.",
     );
@@ -316,12 +309,12 @@ async function checkSanitySite({ config, webEnv }) {
   }
 
   if (!response.ok) {
-    const body = await response.text();
-
     if (response.status === 401) {
       fail(
         "Sanity connectivity",
-        "Authentication failed. Check SANITY_API_READ_TOKEN.",
+        token
+          ? "Authentication failed. Check SANITY_API_READ_TOKEN."
+          : "Anonymous read failed. Check dataset visibility or configure a Viewer token.",
       );
 
       return;
@@ -330,7 +323,9 @@ async function checkSanitySite({ config, webEnv }) {
     if (response.status === 403) {
       fail(
         "Sanity connectivity",
-        "The configured token cannot read this dataset.",
+        token
+          ? "The configured read token cannot read this dataset."
+          : "Anonymous access cannot read this dataset. Check dataset visibility or configure a Viewer token.",
       );
 
       return;
@@ -338,7 +333,7 @@ async function checkSanitySite({ config, webEnv }) {
 
     fail(
       "Sanity connectivity",
-      `Sanity returned ${response.status}${body ? `: ${body}` : ""}`,
+      `Sanity returned ${response.status}. Upstream response details omitted.`,
     );
 
     return;
@@ -692,7 +687,10 @@ if (!(await fileExists(configPath))) {
         expected: config.sanity.studioUrl,
       });
 
-      if (webEnv.SANITY_API_READ_TOKEN) {
+      if (
+        process.env.SANITY_API_READ_TOKEN?.trim() ||
+        webEnv.SANITY_API_READ_TOKEN?.trim()
+      ) {
         pass("Read token", "Configured.");
       } else {
         warn(
@@ -701,12 +699,15 @@ if (!(await fileExists(configPath))) {
         );
       }
 
-      if (webEnv.SANITY_API_WRITE_TOKEN) {
+      if (
+        process.env.SANITY_API_WRITE_TOKEN?.trim() ||
+        webEnv.SANITY_API_WRITE_TOKEN?.trim()
+      ) {
         pass("Write token", "Configured.");
       } else {
         warn(
           "Write token",
-          "SANITY_API_WRITE_TOKEN is not set; proti:seed cannot write.",
+          "SANITY_API_WRITE_TOKEN is not set; Poll voting is unavailable. Seeding can use a separate CLI-only SANITY_API_SEED_TOKEN.",
         );
       }
 
@@ -717,6 +718,13 @@ if (!(await fileExists(configPath))) {
           "Revalidation secret",
           "SANITY_REVALIDATE_SECRET is not set; revalidation webhook verification will not work.",
         );
+      }
+    }
+
+    // Offline integration readiness is shared with proti:env:check.
+    if (webEnvResult.ok) {
+      for (const item of checkIntegrationReadiness(webEnv, process.env)) {
+        results.push(item);
       }
     }
 

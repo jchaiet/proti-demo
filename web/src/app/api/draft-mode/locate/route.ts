@@ -1,3 +1,5 @@
+import "server-only";
+
 import { draftMode } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -5,8 +7,24 @@ import { buildLocalePublicPath } from "@/lib/routing/public-url";
 import { sanityFetch } from "@/sanity/fetch";
 import { resolvePageSegmentsById } from "@/sanity/queries/page";
 
+const PREVIEW_TYPES = new Set([
+  "page",
+  "blog",
+  "author",
+  "taxonomy",
+  "singleton",
+  "navigationHeader",
+  "navigationFooter",
+  "navigationSet",
+]);
+
+// Sanity document IDs are at most 128 characters with letters, digits,
+// periods, underscores and hyphens. Keep GROQ parameters bounded.
+function isSafeDocumentId(id: string): boolean {
+  return /^[a-zA-Z0-9_.-]{1,128}$/.test(id) && Boolean(cleanId(id));
+}
+
 // A preview locale is a single URL path segment, never a URL or a path.
-// Accept hyphenated locale codes used by Proti (e.g. en-us, us-es).
 function isSafePreviewLocale(locale: string): boolean {
   return locale.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(locale);
 }
@@ -22,6 +40,8 @@ function resolveSafePreviewRedirect(
     !path.startsWith("/") ||
     path.startsWith("//") ||
     path.includes("\\") ||
+    /[?#]/.test(path) ||
+    /%(?:2f|5c|0[0-9a-f]|1[0-9a-f]|7f)/i.test(path) ||
     /[\u0000-\u001f\u007f]/.test(path)
   ) {
     return null;
@@ -37,6 +57,7 @@ function resolveSafePreviewRedirect(
 
 function noStore(response: NextResponse): NextResponse {
   response.headers.set("Cache-Control", "private, no-store");
+  response.headers.set("Referrer-Policy", "no-referrer");
   return response;
 }
 
@@ -180,6 +201,8 @@ async function getTaxonomyPath(documentId: string): Promise<{
     depth++;
   }
 
+  if (parentId) return null;
+
   return {
     path: segments.join("/"),
     defaultLocale: document.defaultLocale,
@@ -318,13 +341,28 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  if (!PREVIEW_TYPES.has(type) || !isSafeDocumentId(id)) {
+    return noStore(
+      new NextResponse("Invalid preview document type or id.", { status: 400 }),
+    );
+  }
+
   if (locale && !isSafePreviewLocale(locale)) {
     return noStore(
       new NextResponse("Invalid preview locale.", { status: 400 }),
     );
   }
 
-  const path = await resolvePreviewPath(type, id, locale || undefined);
+  let path: string | null;
+  try {
+    path = await resolvePreviewPath(type, id, locale || undefined);
+  } catch {
+    return noStore(
+      new NextResponse("Preview location is temporarily unavailable.", {
+        status: 503,
+      }),
+    );
+  }
   const destination = resolveSafePreviewRedirect(path ?? "/", request);
 
   if (!destination) {

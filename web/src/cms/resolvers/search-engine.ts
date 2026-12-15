@@ -6,6 +6,7 @@ import {
   publicUrlsMatch,
   toAbsolutePublicUrl,
 } from "@/lib/routing/public-url";
+import { normalizeRequestHost } from "@/lib/security/request-host";
 import { isReservedPageRoute } from "@/lib/routing/route-shapes";
 
 import { PUBLISHED_SANITY_FETCH_OPTIONS } from "@/sanity/cache";
@@ -104,33 +105,6 @@ const publishedClient = sanityClient.withConfig({
 
 function cleanId(id?: string): string {
   return id?.replace(/^drafts\./, "") ?? "";
-}
-
-function normalizeHost(host: string): {
-  host: string;
-  hostname: string;
-} {
-  const first = host.split(",")[0]?.trim().toLowerCase() ?? "";
-
-  if (!first) {
-    return {
-      host: "",
-      hostname: "",
-    };
-  }
-
-  /*
-   * Preserve the full host for authored localhost:3000
-   * domains, but also provide a port-free hostname.
-   */
-  const hostname = first.startsWith("[")
-    ? first.replace(/^\[([^\]]+)\](?::\d+)?$/, "$1")
-    : first.replace(/:\d+$/, "");
-
-  return {
-    host: first,
-    hostname,
-  };
 }
 
 function getLocaleDefaultIndexing(
@@ -279,11 +253,9 @@ function toLastModified(value?: string): Date | undefined {
 export async function resolveSearchSiteByHost(
   requestHost: string,
 ): Promise<SearchSite | null> {
-  const { host, hostname } = normalizeHost(requestHost);
-
-  if (!host) {
-    return null;
-  }
+  const normalized = normalizeRequestHost(requestHost);
+  if (!normalized) return null;
+  const { host, hostname } = normalized;
 
   return publishedClient.fetch<SearchSite | null>(
     SEARCH_SITE_BY_HOST_QUERY,

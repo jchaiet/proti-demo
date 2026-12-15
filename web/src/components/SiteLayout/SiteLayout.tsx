@@ -12,6 +12,7 @@ import { resolveNavigation } from "@/cms/resolvers/navigation";
 import { resolveSiteLocales } from "@/sanity/queries/site";
 
 import { ModalRegistry } from "@/components/ModalRegistry";
+import { collectModalIds } from "@/components/ModalRegistry/modal-selection";
 
 import { SiteFooter } from "./SiteFooter";
 import { SiteHeader } from "./SiteHeader";
@@ -36,6 +37,13 @@ export interface SiteLayoutProps {
 
   visualEditing?: boolean;
 
+  /**
+   * Complete projected CMS content for the current route. Omit this for
+   * custom/programmatic triggers whose modal references cannot be discovered.
+   * An empty array indicates a route with no authored body CTAs.
+   */
+  modalSources?: readonly unknown[];
+
   children: ReactNode;
 }
 
@@ -46,6 +54,7 @@ export async function SiteLayout({
   homeHref = "/",
   localeHrefs,
   visualEditing = false,
+  modalSources,
   children,
 }: SiteLayoutProps) {
   const [navigation, localeConfig] = await Promise.all([
@@ -68,6 +77,11 @@ export async function SiteLayout({
 
   const locales = localeConfig?.locales ?? [];
 
+  const requestedModalIds =
+    !visualEditing && modalSources !== undefined
+      ? collectModalIds([navigation, ...modalSources])
+      : undefined;
+
   return (
     <div data-mino-theme className={styles.siteLayout}>
       {header ? (
@@ -89,6 +103,7 @@ export async function SiteLayout({
         siteId={siteId}
         locale={locale}
         visualEditing={visualEditing}
+        requestedModalIds={requestedModalIds}
       />
     </div>
   );

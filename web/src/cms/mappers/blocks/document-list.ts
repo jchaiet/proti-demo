@@ -21,6 +21,7 @@ import {
 } from "@/cms/mappers/cards";
 
 import { mapSectionHeading } from "@/cms/mappers/section-heading";
+import { mapSearchResponsiveCardProps } from "@/cms/mappers/document-list-responsive-image";
 
 import { resolveDynamicDocumentList } from "@/cms/resolvers/document-list";
 import { searchContent } from "@/cms/resolvers/search";
@@ -745,8 +746,12 @@ function paginateDocuments({
 
 function mapSearchResult(
   result: SearchResponse["results"][number],
+  includeResponsiveImages: boolean,
 ): DocumentItem {
   const isResource = result.type === "resource";
+  const responsiveCardProps = includeResponsiveImages
+    ? mapSearchResponsiveCardProps(result)
+    : undefined;
 
   return {
     id: result.id,
@@ -764,6 +769,7 @@ function mapSearchResult(
     date: result.date,
 
     thumbnail: result.imageUrl,
+    ...(responsiveCardProps ? { cardProps: responsiveCardProps } : {}),
     ...(result.imageUrl && result.imageWidth && result.imageHeight
       ? {
           thumbnailWidth: result.imageWidth,
@@ -950,6 +956,18 @@ async function resolveServerDocumentList({
   const taxonomyIds = getDynamicTaxonomyIds(block);
   const dynamicLimit = Math.min(Math.max(block.dynamicLimit ?? 50, 1), 200);
   const includesPages = contentTypes.includes("page");
+  const respectSeoVisibility = block.respectSeoVisibility === true;
+  if (process.env.PROTI_SEARCH_PERF_DEBUG === "1") {
+    console.info(
+      "[Proti search perf]",
+      JSON.stringify({
+        stage: "document-list-policy",
+        locale: context.locale,
+        authoredRespectSeoVisibility: block.respectSeoVisibility ?? null,
+        respectSeoVisibility,
+      }),
+    );
+  }
   const requestedSort = normalizeSortValue(params.get("sort") ?? undefined);
   const requiresSearchSort =
     requestedSort === "relevance" ||
@@ -962,12 +980,14 @@ async function resolveServerDocumentList({
    * from their parent hierarchy instead of assuming every Page is top-level.
    * Taxonomy filter groups and custom/relevance visitor sorts also require the
    * Search resolver because their behavior is richer than the lightweight
-   * listing query.
+   * listing query. SEO-aware lists must also use the Search resolver even
+   * when browsing without a query, so eligibility is applied before limits.
    */
   if (
     query ||
     hasActiveFilters ||
     includesPages ||
+    respectSeoVisibility ||
     taxonomyFilterGroups.length > 0 ||
     requiresSearchSort
   ) {
@@ -980,12 +1000,19 @@ async function resolveServerDocumentList({
 
     const usesLegacyTaxonomy = Boolean(legacyTaxonomyGroup);
 
+    // This batch changes active visitor searches only. Browsing lists, manual
+    // cards, preview, and the public Search API keep their existing contracts.
+    const includeResponsiveImages = Boolean(query) && !context.visualEditing;
+
     const response = await searchContent({
+      // Editorial lists preserve authenticated Draft Mode, unlike public Search.
+      perspective: "request",
       siteId: context.siteId,
       locale: context.locale,
 
       query,
       includeAllOnEmptyQuery: !query,
+      ...(includeResponsiveImages ? { includeResponsiveImages: true } : {}),
 
       page: requestedPage,
       pageSize: enablePagination ? itemsPerPage : 1000,
@@ -1003,17 +1030,19 @@ async function resolveServerDocumentList({
       filters: filterValues,
 
       /*
-       * A Document List is an editorial listing rather than an SEO index. Keep
-       * explicitly selected content eligible even when its crawler indexing
-       * setting is noindex or its canonical points elsewhere.
+       * Editorial listings include otherwise eligible content by default.
+       * Dedicated Search lists can opt into the same SEO eligibility rules
+       * as the public Search API.
        */
-      respectSeoVisibility: false,
+      respectSeoVisibility,
 
       maxResults: query || hasActiveFilters ? undefined : dynamicLimit,
     });
 
     return {
-      documents: response.results.map(mapSearchResult),
+      documents: response.results.map((result) =>
+        mapSearchResult(result, includeResponsiveImages),
+      ),
 
       state: makeState({
         searchQuery: response.query,

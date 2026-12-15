@@ -56,7 +56,7 @@ The runner stops at the first failed step and preserves its nonzero exit code.
 Previous steps' output remains visible. Inspect:
 
 - Visual/a11y failures: `web/test-results/` and `web/playwright-report/`.
-- Performance failures: `web/test-results/performance/summary.md` and the
+- Performance failures: `web/performance-results/lighthouse/summary.md` and the
   desktop/mobile Lighthouse reports.
 
 Use the original narrower scripts to investigate a specific failure, such as
@@ -73,3 +73,19 @@ The GitHub workflows, Vercel Root Directory (`web`), and existing
 publishes to Sanity, deploys Web/Studio, seeds a site, updates baselines, or
 changes the package lockfile. Running `verify:all` can be resource-intensive
 (Playwright and 18 Lighthouse runs); use the smaller presets day-to-day.
+
+For focused security work, run `pnpm test:proti:security`. See [Testing](TESTING.md) for covered suites and separate live acceptance checks.
+
+## Forms and abuse-prevention tools
+
+`pnpm proti:forms:webhook` starts a local-only signed webhook receiver at `http://127.0.0.1:4000/webhook`, loading the local Web dotenv file. `pnpm test:proti:abuse` runs the focused abuse regression including synthetic loopback HTTP tests. See [Abuse prevention acceptance](ABUSE_PREVENTION.md) for the setup, safety limits and acceptance checklist.
+
+### Published performance samples
+
+After a normal production Web build and server start, run `node web/scripts/published-performance-baseline.mjs --base-url http://localhost:3000 --path / --json-out /tmp/proti-3a-published.json` from the root. Repeat `--path` for actual published pages. See [Performance baseline](PERFORMANCE_BASELINE.md) for the full collection sequence and limitations. This opt-in command is not a fixture budget or a load test.
+
+### Batch 3C.5 cache regression
+
+`pnpm test:proti:cache` combines the anonymous HTTP policy tool tests and the focused Web cache, Search, SEO, preview and revalidation regression suites. `pnpm --dir web test:cache` runs the Web portion only. See [Combined cache acceptance](CACHE_REGRESSION.md).
+
+For initial-view image, font and stylesheet measurement, see [Asset delivery baseline](ASSET_DELIVERY_BASELINE.md). Lighthouse artifacts now live outside Playwright output; update any CI artifact upload path to `web/performance-results/lighthouse/`.

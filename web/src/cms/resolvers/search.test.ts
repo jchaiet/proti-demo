@@ -1,21 +1,27 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
+import type { SanityFetchOptions } from "@/sanity/fetch";
+import {
+  SEARCH_CONTENT_QUERY,
+  SEARCH_SITE_SETTINGS_QUERY,
+  SEARCH_TAXONOMY_QUERY,
+} from "@/sanity/queries/search";
+
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   resolveSanityImagePreset: vi.fn(),
+  resolveSanityImageSrcSet: vi.fn(),
 }));
 
-vi.mock("@/sanity/client", () => ({
-  sanityClient: {
-    fetch: mocks.fetch,
-    withConfig: () => ({
-      fetch: mocks.fetch,
-    }),
-  },
+vi.mock("@/sanity/fetch", () => ({ sanityFetch: mocks.fetch }));
+vi.mock("@/sanity/queries/search-source", () => ({
+  canCachePublishedSearchSource: vi.fn(async () => false),
+  readCachedPublishedSearchSource: vi.fn(),
 }));
 
 vi.mock("@/cms/resolvers/image", () => ({
   resolveSanityImagePreset: mocks.resolveSanityImagePreset,
+  resolveSanityImageSrcSet: mocks.resolveSanityImageSrcSet,
 }));
 
 import { searchContent } from "./search";
@@ -41,37 +47,132 @@ const site: MockSite = {
 
 let documents: MockDocument[] = [];
 let taxonomy: MockTaxonomy[] = [];
+let draftDocuments: MockDocument[] = [];
+let draftModeEnabled = false;
 
 function installFetchMock(currentSite: MockSite | null = site) {
-  mocks.fetch.mockImplementation(async (query: string) => {
-    if (query.includes('"defaultIndexing"')) {
-      return currentSite;
-    }
-
-    if (
-      query.includes('_type in ["page", "article", "blog", "news", "resource"]')
-    ) {
-      return documents;
-    }
-
-    if (query.includes('_type == "taxonomy"')) {
-      return taxonomy;
-    }
-
-    throw new Error(`Unexpected Search query: ${query.slice(0, 80)}`);
-  });
+  mocks.fetch.mockImplementation(
+    async (
+      query: string,
+      _params: Record<string, unknown>,
+      options: SanityFetchOptions = {},
+    ) => {
+      // Model the fetch boundary here; fetch.test.ts covers real Draft Mode
+      // detection and the switch between the published and Live clients.
+      switch (query) {
+        case SEARCH_SITE_SETTINGS_QUERY:
+          return currentSite;
+        case SEARCH_CONTENT_QUERY:
+          return draftModeEnabled && options.perspective !== "published"
+            ? draftDocuments
+            : documents;
+        case SEARCH_TAXONOMY_QUERY:
+          return taxonomy;
+        default:
+          throw new Error(`Unexpected Search query: ${query.slice(0, 80)}`);
+      }
+    },
+  );
 }
 
 beforeEach(() => {
   mocks.fetch.mockReset();
   mocks.resolveSanityImagePreset.mockReset();
+  mocks.resolveSanityImageSrcSet.mockReset();
   mocks.resolveSanityImagePreset.mockImplementation(
     (_image: unknown, preset: string) => `resolved-${preset}-image`,
   );
 
   documents = [];
   taxonomy = [];
+  draftDocuments = [];
+  draftModeEnabled = false;
   installFetchMock();
+});
+
+const perspectiveOptions = {
+  siteId: "site-proti",
+  locale: "en-us",
+  query: "nutrition",
+} as const;
+
+const publishedPage = {
+  _id: "page-published",
+  _type: "page",
+  title: "Nutrition published",
+  locale: "en-us",
+  slug: "nutrition",
+  sections: [],
+};
+
+const draftPage = {
+  ...publishedPage,
+  _id: "page-draft-only",
+  title: "Nutrition draft only",
+  slug: "draft-nutrition",
+};
+
+function expectSearchFetchOptions(options: SanityFetchOptions) {
+  expect(mocks.fetch).toHaveBeenCalledTimes(3);
+  for (const query of [
+    SEARCH_SITE_SETTINGS_QUERY,
+    SEARCH_CONTENT_QUERY,
+    SEARCH_TAXONOMY_QUERY,
+  ]) {
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      query,
+      { siteId: "site-proti", locale: "en-us" },
+      options,
+    );
+  }
+}
+
+it.each([undefined, "published"] as const)(
+  "forces published Search reads even with a draft-aware fetch boundary (perspective %s)",
+  async (perspective) => {
+    documents = [publishedPage];
+    draftDocuments = [draftPage];
+    draftModeEnabled = true;
+
+    const response = await searchContent({
+      ...perspectiveOptions,
+      perspective,
+    });
+
+    expectSearchFetchOptions({ revalidate: 0, perspective: "published" });
+    expect(response.results.map((result) => result.id)).toEqual([
+      publishedPage._id,
+    ]);
+  },
+);
+
+it("lets editorial Document Lists request inherited perspective for all reads", async () => {
+  documents = [publishedPage];
+  draftDocuments = [draftPage];
+  draftModeEnabled = true;
+
+  const response = await searchContent({
+    ...perspectiveOptions,
+    perspective: "request",
+  });
+
+  expectSearchFetchOptions({ revalidate: 0 });
+  expect(response.results.map((result) => result.id)).toEqual([draftPage._id]);
+});
+
+it("does not force a draft perspective for editorial Document Lists outside preview", async () => {
+  documents = [publishedPage];
+  draftDocuments = [draftPage];
+
+  const response = await searchContent({
+    ...perspectiveOptions,
+    perspective: "request",
+  });
+
+  expectSearchFetchOptions({ revalidate: 0 });
+  expect(response.results.map((result) => result.id)).toEqual([
+    publishedPage._id,
+  ]);
 });
 
 it("does not query Sanity for a blank search term", async () => {
@@ -113,9 +214,8 @@ it("passes Site and locale into every Search data query", async () => {
     });
 
     expect(fetchOptions).toEqual({
-      next: {
-        revalidate: 0,
-      },
+      revalidate: 0,
+      perspective: "published",
     });
   }
 });
@@ -975,4 +1075,105 @@ it("sorts newest/oldest using raw ISO timestamps and paginates safely", async ()
     "blog-old",
     "blog-new",
   ]);
+});
+
+const responsiveImage = {
+  asset: { _type: "reference", _ref: "image-example-1300x865-webp" },
+  crop: { top: 0.1, bottom: 0.1, left: 0.05, right: 0 },
+  hotspot: { x: 0.4, y: 0.5, width: 0.8, height: 0.8 },
+  alt: "Nutrition image",
+};
+
+function responsiveSearchDocuments() {
+  return [
+    {
+      ...publishedPage,
+      _id: "page-a",
+      title: "Nutrition A",
+      slug: "nutrition-a",
+      image: responsiveImage,
+    },
+    {
+      ...publishedPage,
+      _id: "page-b",
+      title: "Nutrition B",
+      slug: "nutrition-b",
+      image: { ...responsiveImage, alt: "Other image" },
+    },
+    {
+      ...publishedPage,
+      _id: "page-c",
+      title: "Nutrition C",
+      slug: "nutrition-c",
+    },
+  ];
+}
+
+it("retains the default Search and editorial listing image contract", async () => {
+  documents = responsiveSearchDocuments();
+  const response = await searchContent({
+    ...perspectiveOptions,
+    sort: "title-asc",
+  });
+  expect(response.results[0]).toMatchObject({
+    imageUrl: "resolved-card-image",
+    imageWidth: 960,
+    imageHeight: 540,
+  });
+  expect(response.results[0]).not.toHaveProperty("imageSrcSet");
+  expect(mocks.resolveSanityImageSrcSet).not.toHaveBeenCalled();
+});
+
+it("generates responsive candidates only for the selected results page", async () => {
+  documents = responsiveSearchDocuments();
+  mocks.resolveSanityImageSrcSet.mockReturnValue(
+    "https://cdn.example.com/image?w=320 320w",
+  );
+  const response = await searchContent({
+    ...perspectiveOptions,
+    includeResponsiveImages: true,
+    sort: "title-asc",
+    page: 2,
+    pageSize: 1,
+  });
+  expect(response.total).toBe(3);
+  expect(response.results).toHaveLength(1);
+  expect(response.results[0]).toMatchObject({
+    id: "page-b",
+    imageUrl: "resolved-card-image",
+    imageAlt: "Other image",
+    imageWidth: 960,
+    imageHeight: 540,
+    imageSrcSet: "https://cdn.example.com/image?w=320 320w",
+  });
+  expect(mocks.resolveSanityImageSrcSet).toHaveBeenCalledTimes(1);
+  expect(mocks.resolveSanityImageSrcSet).toHaveBeenCalledWith(
+    { ...responsiveImage, alt: "Other image" },
+    [320, 480, 640, 768, 960, 1200],
+    { aspectRatio: 16 / 9 },
+  );
+});
+
+it("does not emit responsive candidates without an image asset", async () => {
+  documents = [responsiveSearchDocuments()[2]];
+  const response = await searchContent({
+    ...perspectiveOptions,
+    includeResponsiveImages: true,
+  });
+  expect(response.results).toHaveLength(1);
+  expect(response.results[0]).not.toHaveProperty("imageSrcSet");
+  expect(mocks.resolveSanityImageSrcSet).not.toHaveBeenCalled();
+});
+
+it("preserves the fallback if no responsive candidates are available", async () => {
+  documents = [responsiveSearchDocuments()[0]];
+  mocks.resolveSanityImageSrcSet.mockReturnValue(undefined);
+  const response = await searchContent({
+    ...perspectiveOptions,
+    includeResponsiveImages: true,
+  });
+  expect(response.results[0]).toMatchObject({
+    imageUrl: "resolved-card-image",
+  });
+  expect(response.results[0]).not.toHaveProperty("imageSrcSet");
 });

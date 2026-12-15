@@ -19,7 +19,7 @@ const cwd = process.cwd();
 const port = Number(process.env.PROTI_PERF_PORT || 3000);
 const runs = Number(process.env.PROTI_PERF_RUNS || 3);
 const origin = `http://127.0.0.1:${port}`;
-const reportDirectory = resolve(cwd, "test-results/performance");
+const reportDirectory = resolve(cwd, "performance-results/lighthouse");
 const lhciDirectory = resolve(cwd, ".lighthouseci");
 let server;
 
@@ -239,7 +239,9 @@ try {
   });
   await writeFile(resolve(reportDirectory, "summary.md"), markdown);
   console.log(`\n${markdown}`);
-  console.log("Lighthouse reports: test-results/performance/{desktop,mobile}/");
+  console.log(
+    "Lighthouse reports: performance-results/lighthouse/{desktop,mobile}/",
+  );
   if (failedProfiles.length) {
     console.error(`Performance budgets failed: ${failedProfiles.join(", ")}.`);
     process.exitCode = 1;

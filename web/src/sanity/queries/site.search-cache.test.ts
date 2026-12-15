@@ -43,7 +43,7 @@ vi.mock("@/sanity/client", () => ({
 vi.mock("@/sanity/fetch", () => ({ sanityFetch: sanityFetchMock }));
 
 import { PUBLIC_SEARCH_SITE_LOOKUP_TAG } from "@/sanity/cache-tags";
-import { resolveSearchSiteByHost } from "./site";
+import { resolveSearchSiteByHost, resolveSiteByHost } from "./site";
 
 const siteA = {
   _id: "site-a",
@@ -81,7 +81,7 @@ describe("published Search Site lookup cache", () => {
   it("reuses the same published Site across independent requests", async () => {
     publishedFetchMock.mockResolvedValue(siteA);
 
-    const first = await resolveSearchSiteByHost("HTTPS://A.TEST:443/anything");
+    const first = await resolveSearchSiteByHost(" A.TEST.:443 ");
     const second = await resolveSearchSiteByHost("a.test:443");
 
     expect(first).toEqual(siteA);
@@ -93,6 +93,34 @@ describe("published Search Site lookup cache", () => {
       { next: { revalidate: 0 } },
     );
     expect(sanityFetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["", "https://a.test", "a.test/path", "a.test,b.test"])(
+    "rejects malformed host %s before either Site lookup queries Sanity",
+    async (host) => {
+      expect(await resolveSiteByHost(host)).toBeNull();
+      expect(await resolveSearchSiteByHost(host)).toBeNull();
+      expect(sanityFetchMock).not.toHaveBeenCalled();
+      expect(publishedFetchMock).not.toHaveBeenCalled();
+      expect(cachedEntries.size).toBe(0);
+    },
+  );
+
+  it("does not substitute another Site for an unknown but valid host", async () => {
+    publishedFetchMock.mockResolvedValue(null);
+    sanityFetchMock.mockResolvedValue(null);
+
+    expect(await resolveSiteByHost("unknown.test")).toBeNull();
+    expect(await resolveSearchSiteByHost("unknown.test")).toBeNull();
+    expect(sanityFetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("$hostname in domains"),
+      { host: "unknown.test", hostname: "unknown.test" },
+    );
+    expect(publishedFetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("$hostname in domains"),
+      { host: "unknown.test", hostname: "unknown.test" },
+      { next: { revalidate: 0 } },
+    );
   });
 
   it("configures a tagged cache with a 60-second fallback expiration", async () => {
@@ -122,25 +150,57 @@ describe("published Search Site lookup cache", () => {
     expect(publishedFetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("does not cache draft-mode Site settings", async () => {
+  it("reads only fresh published Site settings during Draft Mode", async () => {
     draftModeMock.mockResolvedValue({ isEnabled: true });
-    sanityFetchMock.mockResolvedValueOnce(siteA).mockResolvedValueOnce(siteB);
+    publishedFetchMock
+      .mockResolvedValueOnce(siteA)
+      .mockResolvedValueOnce(siteB);
+    sanityFetchMock.mockResolvedValue({
+      ...siteA,
+      defaultLocale: "draft-only",
+    });
 
     expect(await resolveSearchSiteByHost("a.test")).toEqual(siteA);
     expect(await resolveSearchSiteByHost("a.test")).toEqual(siteB);
-    expect(sanityFetchMock).toHaveBeenCalledTimes(2);
+    expect(publishedFetchMock).toHaveBeenCalledTimes(2);
+    expect(sanityFetchMock).not.toHaveBeenCalled();
+    expect(cachedEntries.size).toBe(0);
+  });
+
+  it("reads only fresh published Site settings during development", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    draftModeMock.mockResolvedValue({ isEnabled: true });
+    publishedFetchMock.mockResolvedValue(siteA);
+
+    expect(await resolveSearchSiteByHost("a.test")).toEqual(siteA);
+    expect(await resolveSearchSiteByHost("a.test")).toEqual(siteA);
+    expect(publishedFetchMock).toHaveBeenCalledTimes(2);
+    expect(sanityFetchMock).not.toHaveBeenCalled();
+    expect(cachedEntries.size).toBe(0);
+  });
+
+  it("preserves request-scoped Site resolution for editorial page rendering", async () => {
+    draftModeMock.mockResolvedValue({ isEnabled: true });
+    const draftSite = { ...siteA, defaultLocale: "draft-only" };
+    sanityFetchMock.mockResolvedValue(draftSite);
+
+    expect(await resolveSiteByHost("a.test")).toEqual(draftSite);
+    expect(sanityFetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('_type == "site"'),
+      { host: "a.test", hostname: "a.test" },
+    );
     expect(publishedFetchMock).not.toHaveBeenCalled();
   });
 
-  it("does not cache Site lookups during development", async () => {
-    vi.stubEnv("NODE_ENV", "development");
-    sanityFetchMock.mockResolvedValue(siteA);
+  it("propagates failed uncached published reads during Draft Mode", async () => {
+    draftModeMock.mockResolvedValue({ isEnabled: true });
+    publishedFetchMock.mockRejectedValueOnce(new Error("Sanity unavailable"));
 
-    await resolveSearchSiteByHost("a.test");
-    await resolveSearchSiteByHost("a.test");
-
-    expect(sanityFetchMock).toHaveBeenCalledTimes(2);
-    expect(publishedFetchMock).not.toHaveBeenCalled();
+    await expect(resolveSearchSiteByHost("a.test")).rejects.toThrow(
+      "Sanity unavailable",
+    );
+    expect(publishedFetchMock).toHaveBeenCalledTimes(1);
+    expect(sanityFetchMock).not.toHaveBeenCalled();
   });
 
   it("retries failed fetches rather than caching errors", async () => {

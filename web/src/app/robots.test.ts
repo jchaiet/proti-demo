@@ -28,14 +28,14 @@ beforeEach(() => {
   });
 });
 
-it("prefers x-forwarded-host and forwards the public host to robots resolver", async () => {
+it("ignores forwarded host values and uses the normalized Host", async () => {
   mocks.headersGet.mockImplementation((name: string) => {
     if (name === "x-forwarded-host") {
-      return "public.example.com, internal.example.com";
+      return "other.example.com, internal.example.com";
     }
 
     if (name === "host") {
-      return "fallback.example.com";
+      return "EXAMPLE.COM.:443";
     }
 
     return null;
@@ -43,10 +43,10 @@ it("prefers x-forwarded-host and forwards the public host to robots resolver", a
 
   await robots();
 
-  expect(mocks.buildRobotsConfig).toHaveBeenCalledWith("public.example.com");
+  expect(mocks.buildRobotsConfig).toHaveBeenCalledWith("example.com:443");
 });
 
-it("falls back to the Host header", async () => {
+it("uses the Host header when no forwarded value is supplied", async () => {
   mocks.headersGet.mockImplementation((name: string) =>
     name === "host" ? "example.com" : null,
   );
@@ -55,3 +55,14 @@ it("falls back to the Host header", async () => {
 
   expect(mocks.buildRobotsConfig).toHaveBeenCalledWith("example.com");
 });
+
+it.each([null, "example.com/path", "example.com, other.test"])(
+  "passes an empty host for invalid or missing Host (%s)",
+  async (host) => {
+    mocks.headersGet.mockImplementation((name: string) =>
+      name === "host" ? host : "example.com",
+    );
+    await robots();
+    expect(mocks.buildRobotsConfig).toHaveBeenCalledWith("");
+  },
+);

@@ -101,17 +101,31 @@ function json(response, status, value) {
 
 async function prepare(repo) {
   await copyScript(SEED_SCRIPT, repo, "proti-seed.mjs");
+  await copyScript(
+    new URL("./proti-sanity-api.mjs", import.meta.url),
+    repo,
+    "proti-sanity-api.mjs",
+  );
   await writeSeedConfig(repo);
 }
 
-function runSeed(repo, baseUrl, args = [], token = "editor-token") {
+function runSeed(
+  repo,
+  baseUrl,
+  args = [],
+  token = "proti-fixture-editor-token",
+  env = {},
+) {
   return runNode({
     cwd: repo,
     script: "scripts/proti-seed.mjs",
     args,
     env: {
       SANITY_API_WRITE_TOKEN: token,
+      SANITY_API_SEED_TOKEN: "",
+      NODE_ENV: "test",
       PROTI_SANITY_API_BASE_URL: baseUrl,
+      ...env,
     },
   });
 }
@@ -686,7 +700,12 @@ test("seed explains insufficient Sanity create permission", async () => {
   try {
     await prepare(repo);
 
-    const result = await runSeed(repo, sanity.baseUrl, [], "read-only-token");
+    const result = await runSeed(
+      repo,
+      sanity.baseUrl,
+      [],
+      "proti-fixture-read-only-token",
+    );
 
     assert.notEqual(result.code, 0);
     assert.match(result.stderr, /does not have permission to create documents/);
@@ -708,13 +727,155 @@ test("seed rejects unknown flags", async () => {
       script: "scripts/proti-seed.mjs",
       args: ["--starter"],
       env: {
-        SANITY_API_WRITE_TOKEN: "editor-token",
+        SANITY_API_WRITE_TOKEN: "proti-fixture-editor-token",
+        SANITY_API_SEED_TOKEN: "",
       },
     });
 
     assert.notEqual(result.code, 0);
     assert.match(result.stderr, /Unknown proti:seed option: --starter/);
   } finally {
+    await removeTempRepo(repo);
+  }
+});
+
+test("dedicated CLI seed token takes priority for reads and writes; legacy fallback remains", async () => {
+  const repo = await createTempRepo();
+  const sanity = await startMockSanity(async (request, response) => {
+    json(
+      response,
+      200,
+      request.url.includes("/data/query/")
+        ? { result: null }
+        : { transactionId: "created" },
+    );
+  });
+  try {
+    await prepare(repo);
+    await fs.writeFile(
+      path.join(repo, "web", ".env.local"),
+      "SANITY_API_WRITE_TOKEN=proti-fixture-local-poll-token\nSANITY_API_SEED_TOKEN=ignored-dotenv-seed\n",
+    );
+    for (const [shellToken, seedToken, expected] of [
+      [
+        "proti-fixture-shell-poll-token",
+        "  proti-fixture-dedicated-seed-token  ",
+        "proti-fixture-dedicated-seed-token",
+      ],
+      ["proti-fixture-shell-poll-token", "", "proti-fixture-shell-poll-token"],
+      ["", "", "proti-fixture-local-poll-token"],
+    ]) {
+      const start = sanity.requests.length;
+      const result = await runSeed(repo, sanity.baseUrl, [], shellToken, {
+        SANITY_API_SEED_TOKEN: seedToken,
+        SANITY_API_READ_TOKEN: "proti-fixture-viewer-token",
+      });
+      assert.equal(result.code, 0, result.stderr);
+      const requests = sanity.requests.slice(start);
+      assert.ok(requests.some((r) => r.url.includes("/data/query/")));
+      assert.ok(requests.some((r) => r.url.includes("/data/mutate/")));
+      for (const request of requests) {
+        assert.equal(request.headers.authorization, `Bearer ${expected}`);
+      }
+      assert.equal(result.stderr.includes("legacy seeding"), !seedToken);
+      assert.doesNotMatch(
+        result.stdout + result.stderr,
+        /proti-fixture-dedicated-seed-token|proti-fixture-shell-poll-token|proti-fixture-local-poll-token|ignored-dotenv-seed|proti-fixture-viewer-token/,
+      );
+    }
+  } finally {
+    await sanity.close();
+    await removeTempRepo(repo);
+  }
+});
+
+test("seeding ignores Viewer credentials and a seed token stored in Web dotenv", async () => {
+  const repo = await createTempRepo();
+  const sanity = await startMockSanity(async (_request, response) =>
+    json(response, 500, {}),
+  );
+  try {
+    await prepare(repo);
+    await fs.writeFile(
+      path.join(repo, "web", ".env.local"),
+      "SANITY_API_SEED_TOKEN=proti-fixture-dotenv-seed-token\nSANITY_API_READ_TOKEN=proti-fixture-local-viewer-token\n",
+    );
+    const result = await runSeed(repo, sanity.baseUrl, [], "", {
+      SANITY_API_READ_TOKEN: "proti-fixture-shell-viewer-token",
+    });
+    assert.notEqual(result.code, 0);
+    assert.match(result.stderr, /SANITY_API_SEED_TOKEN.*required/);
+    assert.equal(sanity.requests.length, 0);
+  } finally {
+    await sanity.close();
+    await removeTempRepo(repo);
+  }
+});
+
+test("failed provisioning does not retry with the Poll token or expose upstream details", async () => {
+  const repo = await createTempRepo();
+  const sanity = await startMockSanity(async (_request, response) => {
+    json(response, 500, {
+      error: "proti-fixture-dedicated-seed-token sensitive-upstream-detail",
+    });
+  });
+  try {
+    await prepare(repo);
+    const result = await runSeed(
+      repo,
+      sanity.baseUrl,
+      [],
+      "proti-fixture-poll-token",
+      {
+        SANITY_API_SEED_TOKEN: "proti-fixture-dedicated-seed-token",
+      },
+    );
+    assert.notEqual(result.code, 0);
+    assert.match(result.stderr, /Sanity request failed: 500/);
+    assert.equal(sanity.requests.length, 1);
+    assert.equal(
+      sanity.requests[0].headers.authorization,
+      "Bearer proti-fixture-dedicated-seed-token",
+    );
+    assert.doesNotMatch(
+      result.stdout + result.stderr,
+      /proti-fixture-dedicated-seed-token|sensitive-upstream-detail|proti-fixture-poll-token/,
+    );
+  } finally {
+    await sanity.close();
+    await removeTempRepo(repo);
+  }
+});
+
+test("seed rejects non-fixture credentials and refuses redirected API requests", async () => {
+  const repo = await createTempRepo();
+  const target = await startMockSanity(async (_request, response) =>
+    json(response, 200, { result: null }),
+  );
+  const sanity = await startMockSanity(async (_request, response) => {
+    response.writeHead(307, { Location: `${target.baseUrl}/redirect` });
+    response.end();
+  });
+  try {
+    await prepare(repo);
+    const rejected = await runSeed(
+      repo,
+      sanity.baseUrl,
+      [],
+      "untrusted-dummy-not-a-fixture",
+    );
+    assert.notEqual(rejected.code, 0);
+    assert.match(rejected.stderr, /requires a synthetic fixture credential/);
+    assert.doesNotMatch(rejected.stderr, /untrusted-dummy-not-a-fixture/);
+    assert.equal(sanity.requests.length, 0);
+    const redirected = await runSeed(repo, sanity.baseUrl);
+    assert.notEqual(redirected.code, 0);
+    assert.match(redirected.stderr, /Unable to reach the Sanity API/);
+    assert.equal(sanity.requests.length, 1);
+    assert.equal(target.requests.length, 0);
+  } finally {
+    await sanity.close();
+    await target.close();
     await removeTempRepo(repo);
   }
 });

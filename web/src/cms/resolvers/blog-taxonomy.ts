@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import type { CmsImage } from "@/cms/types";
 
 import { resolveSanityImagePreset } from "@/cms/resolvers/image";
@@ -302,29 +304,54 @@ async function getBlogsByTaxonomyId({
   }));
 }
 
-export async function getBlogTaxonomyPage(
-  options: GetBlogTaxonomyPageOptions,
-): Promise<BlogTaxonomyPage | null> {
-  const taxonomy = await resolveTaxonomyBySegments(options);
+const getBlogTaxonomyPageCached = cache(
+  async (
+    siteId: string,
+    locale: string,
+    segmentsKey: string,
+    visualEditing: boolean,
+  ): Promise<BlogTaxonomyPage | null> => {
+    const options: GetBlogTaxonomyPageOptions = {
+      siteId,
+      locale,
+      segments: JSON.parse(segmentsKey) as string[],
+      visualEditing,
+    };
+    const taxonomy = await resolveTaxonomyBySegments(options);
 
-  if (!taxonomy) {
-    return null;
-  }
+    if (!taxonomy) {
+      return null;
+    }
 
-  const blogs = await getBlogsByTaxonomyId({
-    siteId: options.siteId,
+    const blogs = await getBlogsByTaxonomyId({
+      siteId: options.siteId,
 
-    locale: options.locale,
+      locale: options.locale,
 
-    taxonomyId: taxonomy._id,
+      taxonomyId: taxonomy._id,
 
-    visualEditing: options.visualEditing,
-  });
+      visualEditing: options.visualEditing,
+    });
 
-  return {
-    taxonomy,
-    blogs,
-  };
+    return {
+      taxonomy,
+      blogs,
+    };
+  },
+);
+
+export async function getBlogTaxonomyPage({
+  siteId,
+  locale,
+  segments,
+  visualEditing = false,
+}: GetBlogTaxonomyPageOptions): Promise<BlogTaxonomyPage | null> {
+  return getBlogTaxonomyPageCached(
+    siteId,
+    locale,
+    JSON.stringify(normalizeSegments(segments)),
+    visualEditing,
+  );
 }
 
 export function buildBlogTaxonomyLocaleLinks({

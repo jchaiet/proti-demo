@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import type { ReactNode } from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -191,4 +193,10 @@ describe("BlogHero LCP image", () => {
     expect(props.imageLoading).toBe("eager");
     expect(props.imageSrcSet).toContain("480w");
   });
+});
+
+it("keeps the BlogHero wrapper outside the client boundary", () => {
+  const source = readFileSync("src/components/Blog/BlogHero.tsx", "utf8");
+  expect(source).not.toMatch(/^\s*["']use client["'];?/m);
+  expect(source).toContain('from "mino-ui/blocks/HeroBlock"');
 });

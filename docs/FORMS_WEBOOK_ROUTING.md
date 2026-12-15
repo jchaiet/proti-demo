@@ -86,5 +86,6 @@ Origin checking, payload-size limits, server-side validation, published-only loo
 
 - Form submissions aren't stored in Sanity; successful delivery is to the configured external webhook.
 - The webhook receiver should validate `X-Proti-Signature` using its configured secret.
-- There is no distributed rate limiting or durable idempotency store. Honeypots are basic spam deterrence, not comprehensive anti-abuse measures.
+- New browser requests include an optional `submissionId` in the signed webhook body. Receivers with strict JSON schemas must accept this additional string field before rollout. See [Form submission protection](FORM_SUBMISSION_PROTECTION.md) for the receiver-side idempotency contract.
+- There is no distributed rate limiting or durable idempotency store in Proti. Honeypots are basic spam deterrence, not comprehensive anti-abuse measures.
 - If an editor changes a destination for a form, publish that change and verify the receiving system before collecting actual submissions.

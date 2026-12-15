@@ -1,4 +1,5 @@
 import "server-only";
+import { parseFormWebhookUrl as parseWebhookUrl } from "./webhook-url.mjs";
 
 /** A destination is resolved exclusively from trusted server configuration. */
 export interface FormWebhookDestination {
@@ -24,26 +25,15 @@ function validatedDestination(value: unknown): FormWebhookDestination | null {
     return null;
   }
 
-  let url: URL;
-  try {
-    url = new URL(urlValue.trim());
-  } catch {
-    return null;
-  }
+  const url = parseFormWebhookUrl(urlValue);
+  return url ? { url: url.toString(), secret: secret.trim() } : null;
+}
 
-  const localDevelopment =
-    process.env.NODE_ENV !== "production" &&
-    url.protocol === "http:" &&
-    ["localhost", "127.0.0.1"].includes(url.hostname);
-
-  if (
-    (url.protocol !== "https:" && !localDevelopment) ||
-    url.username ||
-    url.password
-  ) {
-    return null;
-  }
-  return { url: url.toString(), secret: secret.trim() };
+/** Apply the same URL policy during configuration and delivery. */
+export function parseFormWebhookUrl(value: string): URL | null {
+  return parseWebhookUrl(value, {
+    allowLocalHttp: process.env.NODE_ENV !== "production",
+  });
 }
 
 /**

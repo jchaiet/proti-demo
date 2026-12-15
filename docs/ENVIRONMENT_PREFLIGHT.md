@@ -4,8 +4,7 @@
 read-only and offline: no network calls, filesystem writes, Git changes, or
 Sanity mutations. It reports names of invalid/missing variables, **never secret
 values**, and exits nonzero on errors. Optional integrations produce warnings
-unless configured incorrectly in the existing `pnpm proti:check` readiness
-checks.
+unless configured incorrectly in the shared integration readiness checks.
 
 ## Commands (from repository root)
 
@@ -40,12 +39,14 @@ an alias for `development`). `--help` displays usage.
 | Studio             | `SANITY_STUDIO_PROJECT_ID`, `SANITY_STUDIO_DATASET`, `SANITY_STUDIO_PREVIEW_URL` present; development permits local HTTP, production requires public HTTPS.      |
 | Project            | When `proti.config.json` is present, Web/Studio Sanity identifiers, dataset, Studio URL, and the current mode's Presentation URL match its Sanity settings.      |
 | Cross-app          | When checking `all`, Web and Studio point to the same Sanity project and dataset.                                                                                |
-| Secrets            | Warns when optional read/write/webhook secrets are absent; **rejects secret-looking `NEXT_PUBLIC_` exports**. Does not print values.                             |
+| Secrets            | Warns when optional read/write/webhook secrets are absent; **rejects secret-looking `NEXT_PUBLIC_` and `SANITY_STUDIO_` exports**. Does not print values.        |
 | Deployment hygiene | Rejects `PROTI_VISUAL_FIXTURES=1` in `production` mode; permits CI fixtures with a warning. Prevents `studio/.env.local` from overriding Presentation mode URLs. |
+
+See the [Environment and Secret Inventory](ENVIRONMENT_INVENTORY.md) for the full configuration surface. The offline check uses the same CSP policy builder as Next.js, including its allowlist, mode and size constraints. It also checks public-variable names and warns about CLI-only seed credentials in the Web environment. The public Studio Form destination label list also rejects apparent JSON and HTTP(S) URLs. These are structural checks, not arbitrary secret-value scanning or proof of actual token permissions.
 
 This is **structural configuration validation**, not proof of an active Sanity
 connection, correct token permissions, a published Site, or an operating webhook.
-To validate those, run `pnpm proti:check` after initialization/seeding, and see
+For connectivity and Site checks, run `pnpm proti:check` after initialization/seeding. It uses only a Viewer credential or anonymous access; a successful authenticated check does not prove anonymous dataset access or token role scope. See [Sanity token permissions](SANITY_TOKEN_PERMISSIONS.md) and
 [Production Readiness](PRODUCTION_READINESS.md) for Forms/Polls.
 
 ### Optional Forms and Polls checks
@@ -53,17 +54,20 @@ To validate those, run `pnpm proti:check` after initialization/seeding, and see
 The offline preflight now reuses the existing Forms/Polls integration readiness
 validator. It reports malformed `FORM_WEBHOOK_DESTINATIONS` JSON, missing halves
 of the default webhook pair, invalid webhook URLs/origins, and incomplete Poll
-configuration without printing secrets or configured URLs. **Do not add literal
+configuration without printing secrets or configured URLs. Both default and named webhook URL checks use the same parser as runtime delivery. A write token without Poll-specific settings receives a warning about the missing `POLL_VISITOR_SECRET`; a short supplied secret, incomplete explicitly enabled Poll settings, and invalid production origins remain errors. **Do not add literal
 single quotes around JSON** when pasting it into Vercel environment variables.
 Production checks use production URL requirements even if the current shell has
 `NODE_ENV=development`.
 
 Forms and Polls remain **optional**. An unconfigured integration does not block
-installation. Legacy Redis rate-limit environment variables receive a warning:
-the current Forms/Polls routes do not use these helpers. The structural check
+installation. Batch 2A removed the unused Redis helpers and their preflight checks; retired settings are ignored. The structural check
 does not test a webhook delivery, Sanity permissions, or hosting-provider edge
 protection. For a deeper audit use `pnpm proti:check` and the existing
 [Production Readiness](PRODUCTION_READINESS.md) guide.
+
+### CSP and optional settings
+
+Blank or whitespace-only `PROTI_CSP_MODE` selects the normal default: `report-only` for development, `enforce` for production builds. Invalid nonempty values (including padded explicit mode names) still fail. Blank allowlist JSON means no additional origins. CI checks production CSP restrictions; local development preflight checks development restrictions, so a local production build may reject HTTP origins allowed only in development. Local Studio `frame-ancestors` remains supported. `report-only` in production is a warning, not a bypass of CSP validation. Diagnostic flags accept exact `1` to enable logging and `0` or unset to disable; suspicious values generate warnings. A nonempty test-only API base override is an error in app preflight.
 
 ### Source precedence and modes
 
@@ -76,6 +80,8 @@ protection. For a deeper audit use `pnpm proti:check` and the existing
 - **ci:** checks only exported Web variables. For Studio, it also reads the
   tracked `studio/.env.production` (Presentation URL), never `.env.local`.
   This avoids accepting local credentials silently in CI.
+
+The offline parser reads dotenv values without evaluating Next.js variable interpolation; use concrete configuration values for reliable preflight results.
 
 On a new independent checkout, `proti.config.json` is required for local
 (`development`) validation. Run `pnpm proti:init --new-project` in a **clean,
@@ -112,7 +118,8 @@ in a future workflow revision once its environment/working directory is confirme
 ## Tests
 
 ```bash
-node --test scripts/proti-env-check.test.mjs
+node --test scripts/proti-env-check.test.mjs scripts/proti-integration-readiness.test.mjs
+pnpm test:proti:security
 pnpm test:proti
 ```
 

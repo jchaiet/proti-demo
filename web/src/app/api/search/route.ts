@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { getRequestHost } from "@/lib/security/request-host";
 import { searchContent } from "@/cms/resolvers/search";
 
 import type {
@@ -10,7 +11,13 @@ import type {
 
 import { resolveSearchSiteByHost } from "@/sanity/queries/site";
 
-export const dynamic = "force-dynamic";
+import { limitApiRequest } from "@/lib/security/rate-limit";
+
+export const runtime = "nodejs";
+// GET Route Handlers are dynamic by default; request headers and URL are
+// read at runtime. Do not force-no-store: it bypasses unstable_cache reads
+// in Next 16. Keep the final HTTP response explicitly no-store instead.
+export const dynamic = "auto";
 
 // Bound unauthenticated requests before they issue a potentially expensive GROQ query.
 const MAX_SEARCH_QUERY_LENGTH = 200;
@@ -30,14 +37,6 @@ const VALID_SORTS = new Set<SearchSort>([
 ]);
 
 const VALID_TAXONOMY_MATCH = new Set<SearchTaxonomyMatch>(["any", "all"]);
-
-function getRequestHost(request: NextRequest): string | null {
-  const forwardedHost = request.headers.get("x-forwarded-host");
-
-  const hostHeader = request.headers.get("host");
-
-  return forwardedHost?.split(",")[0]?.trim() ?? hostHeader?.trim() ?? null;
-}
 
 function parsePositiveInt(value: string | null, fallback: number): number {
   if (!value) {
@@ -124,6 +123,9 @@ function getSiteLocales(site: { locales?: unknown }): string[] {
 }
 
 export async function GET(request: NextRequest) {
+  const throttled = limitApiRequest("search", request);
+  if (throttled) return throttled;
+
   try {
     if (request.nextUrl.search.length > MAX_SEARCH_URL_QUERY_LENGTH) {
       return NextResponse.json(
@@ -132,7 +134,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const host = getRequestHost(request);
+    const host = getRequestHost(request.headers);
 
     if (!host) {
       return NextResponse.json(
@@ -227,6 +229,7 @@ export async function GET(request: NextRequest) {
     const resolverStart = searchPerfEnabled ? performance.now() : 0;
     const response = await searchContent({
       siteId: site._id,
+      perspective: "published",
 
       locale,
 
@@ -260,9 +263,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(response, {
       headers: {
         /*
-         * Search is query/host/locale-specific and should
-         * reflect newly published content immediately
-         * during this first implementation.
+         * Cache only the shared published source data, never the visitor's
+         * query-specific HTTP response.
          */
         "Cache-Control": "no-store",
       },

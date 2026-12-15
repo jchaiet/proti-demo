@@ -97,6 +97,9 @@ async function runRunner({ failMobile }) {
     await writeFile(join(binDir, "pnpm"), fakePnpm);
     await chmod(join(binDir, "pnpm"), 0o755);
 
+    const playwrightDir = join(webDir, "test-results");
+    await mkdir(playwrightDir, { recursive: true });
+    await writeFile(join(playwrightDir, "sentinel.txt"), "playwright");
     const port = await availablePort();
     const runner = spawn(
       process.execPath,
@@ -133,7 +136,13 @@ async function runRunner({ failMobile }) {
         }, 20_000).unref(),
       ),
     ]);
-    const reportDirectory = join(webDir, "test-results", "performance");
+    assert.equal(
+      await readFile(join(playwrightDir, "sentinel.txt"), "utf8"),
+      "playwright",
+    );
+    // Simulate Playwright clearing its output before a subsequent run.
+    await rm(playwrightDir, { recursive: true, force: true });
+    const reportDirectory = join(webDir, "performance-results", "lighthouse");
     const summary = JSON.parse(
       await readFile(join(reportDirectory, "summary.json"), "utf8"),
     );

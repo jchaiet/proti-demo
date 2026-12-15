@@ -65,13 +65,11 @@ It is used by Sanity visual editing/source-map behavior.
 
 ### `SANITY_API_READ_TOKEN`
 
-Server-side Sanity read token.
-
-It is required for Draft Mode/draft perspective reads. Do not expose this value through a `NEXT_PUBLIC_*` variable.
+Sanity read credential for Draft Mode and draft/raw perspective reads. The current `defineLive` configuration also supplies it as the `browserToken` to Draft Mode clients; use a dedicated Viewer-equivalent read-only token, never a write-capable credential. Do not expose this value through a `NEXT_PUBLIC_*` or `SANITY_STUDIO_*` variable. Published queries use the tokenless base client. See the [Environment and Secret Inventory](../docs/ENVIRONMENT_INVENTORY.md).
 
 ### `SANITY_API_WRITE_TOKEN`
 
-Server-side Sanity write token used by features that write back to Sanity, such as Poll voting.
+Server-side Sanity write token for Poll status and voting. The seed CLI also accepts it for legacy compatibility; prefer a distinct CLI-only `SANITY_API_SEED_TOKEN` for seeding. See [Sanity token permissions](../docs/SANITY_TOKEN_PERMISSIONS.md).
 
 Do not expose this value to the browser.
 
@@ -488,7 +486,7 @@ PROTI_VISUAL_FIXTURES=1 pnpm build
 pnpm test:performance
 ```
 
-Results are saved to `test-results/performance/summary.md` and `summary.json`,
+Results are saved to `performance-results/lighthouse/summary.md` and `summary.json`,
 with raw reports in `desktop/` and `mobile/`. An assertion failure exits with
 code 1 **after preserving the reports**. The runner starts and stops its own
 local production server; keep port 3000 free (or set `PROTI_PERF_PORT`).

@@ -1,12 +1,24 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// Use the real policy implementation with fresh counters for each test.
+vi.mock("@/lib/security/rate-limit", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/security/rate-limit")>();
+  return { ...actual, limitApiRequest: vi.fn(actual.createApiRateLimiter()) };
+});
+import {
+  API_RATE_POLICIES,
+  createApiRateLimiter,
+  limitApiRequest,
+} from "@/lib/security/rate-limit";
+
 vi.mock("@/cms/resolvers/search", () => ({ searchContent: vi.fn() }));
 vi.mock("@/sanity/queries/site", () => ({ resolveSearchSiteByHost: vi.fn() }));
 
 import { searchContent } from "@/cms/resolvers/search";
 import { resolveSearchSiteByHost } from "@/sanity/queries/site";
-import { GET } from "./route";
+import { dynamic, GET } from "./route";
 
 const search = vi.mocked(searchContent);
 const resolveSite = vi.mocked(resolveSearchSiteByHost);
@@ -18,6 +30,7 @@ function request(searchParams: string): NextRequest {
 }
 
 beforeEach(() => {
+  vi.mocked(limitApiRequest).mockImplementation(createApiRateLimiter());
   vi.clearAllMocks();
   resolveSite.mockResolvedValue({
     _id: "site-1",
@@ -43,6 +56,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -76,10 +90,27 @@ describe("public search input limits", () => {
     const response = await GET(request("q=first"));
 
     expect(response.status).toBe(200);
+    expect(dynamic).toBe("auto");
     expect(resolveSite).toHaveBeenCalledWith("proti.test");
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(search).toHaveBeenCalledWith(
-      expect.objectContaining({ siteId: "site-1", locale: "en-us" }),
+      expect.objectContaining({
+        siteId: "site-1",
+        locale: "en-us",
+        perspective: "published",
+      }),
+    );
+  });
+
+  it("never accepts a draft perspective from public URL parameters or cookies", async () => {
+    const req = new NextRequest(
+      "https://proti.test/api/search?q=health&perspective=drafts&preview=true",
+      { headers: { host: "proti.test", cookie: "__prerender_bypass=test" } },
+    );
+
+    expect((await GET(req)).status).toBe(200);
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({ perspective: "published" }),
     );
   });
 
@@ -101,5 +132,96 @@ describe("public search input limits", () => {
         pageSize: 50,
       }),
     );
+  });
+});
+
+describe("public Search Host boundary", () => {
+  it("cannot use a forwarded host to select a different Site", async () => {
+    const req = new NextRequest("https://proti.test/api/search?q=health", {
+      headers: { host: "PROTI.TEST.:443", "x-forwarded-host": "other.test" },
+    });
+    expect((await GET(req)).status).toBe(200);
+    expect(resolveSite).toHaveBeenCalledWith("proti.test:443");
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        siteId: "site-1",
+        perspective: "published",
+      }),
+    );
+  });
+
+  it.each([null, "proti.test/path", "proti.test, other.test"])(
+    "rejects missing or malformed Host %s before Site or content lookup",
+    async (host) => {
+      const headers = new Headers({ "x-forwarded-host": "proti.test" });
+      if (host !== null) headers.set("host", host);
+      const req = new NextRequest("https://proti.test/api/search?q=health", {
+        headers,
+      });
+      expect((await GET(req)).status).toBe(400);
+      expect(resolveSite).not.toHaveBeenCalled();
+      expect(search).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps Search Site and default locale scoped to each request Host", async () => {
+    resolveSite.mockImplementation(
+      async (host) =>
+        ({
+          _id: host === "other.test" ? "site-2" : "site-1",
+          defaultLocale: host === "other.test" ? "es-us" : "en-us",
+          locales: [{ code: host === "other.test" ? "es-us" : "en-us" }],
+        }) as Awaited<ReturnType<typeof resolveSearchSiteByHost>>,
+    );
+
+    for (const [host, forwarded] of [
+      ["proti.test", "other.test"],
+      ["other.test", "proti.test"],
+    ]) {
+      const req = new NextRequest(`https://${host}/api/search`, {
+        headers: { host, "x-forwarded-host": forwarded },
+      });
+      expect((await GET(req)).status).toBe(200);
+    }
+    expect(search).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        siteId: "site-1",
+        locale: "en-us",
+        perspective: "published",
+      }),
+    );
+    expect(search).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        siteId: "site-2",
+        locale: "es-us",
+        perspective: "published",
+      }),
+    );
+  });
+
+  it("returns 404 for an unconfigured Host without falling back to another Site", async () => {
+    resolveSite.mockResolvedValue(null);
+    const req = new NextRequest("https://unknown.test/api/search?q=health", {
+      headers: { host: "unknown.test", "x-forwarded-host": "proti.test" },
+    });
+    expect((await GET(req)).status).toBe(404);
+    expect(resolveSite).toHaveBeenCalledWith("unknown.test");
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it("rejects excessive search requests before site resolution or search queries", async () => {
+    vi.stubEnv("VERCEL", "1");
+    const req = new NextRequest("https://proti.test/api/search?q=health", {
+      headers: { host: "proti.test", "x-vercel-forwarded-for": "192.0.2.1" },
+    });
+    for (let i = 0; i < API_RATE_POLICIES.search.perClient; i++)
+      expect(limitApiRequest("search", req)).toBeNull();
+    const response = await GET(req);
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBeTruthy();
+    expect(resolveSite).not.toHaveBeenCalled();
+    expect(search).not.toHaveBeenCalled();
   });
 });

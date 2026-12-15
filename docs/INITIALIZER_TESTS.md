@@ -35,7 +35,7 @@ This is deliberately different from the real independent `proti-temp` deployment
 
 ## Sanity test isolation
 
-The seed and setup test harnesses use a local mock API. `PROTI_SANITY_API_BASE_URL` is an **internal test override**; leave it unset in normal development/production, where API calls should target the configured Sanity project.
+The seed and setup test harnesses use a local mock API. `PROTI_SANITY_API_BASE_URL` is an **internal test override** restricted to numeric loopback HTTP, `NODE_ENV=test`, and synthetic `proti-fixture-...` credentials or anonymous access. Leave it unset in normal development/production.
 
 ## CI
 

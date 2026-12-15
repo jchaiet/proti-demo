@@ -100,7 +100,7 @@ it("normalizes taxonomy draft IDs, deduplicates them, maps content types, and cl
     },
     {
       next: {
-        revalidate: false,
+        revalidate: 300,
       },
     },
   );

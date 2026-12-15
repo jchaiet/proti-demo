@@ -9,6 +9,7 @@ describe("DOCUMENT_LIST_BLOCK_FRAGMENT", () => {
     expect(DOCUMENT_LIST_BLOCK_FRAGMENT).toContain("enableSearch");
     expect(DOCUMENT_LIST_BLOCK_FRAGMENT).toContain("searchPlaceholder");
     expect(DOCUMENT_LIST_BLOCK_FRAGMENT).toContain("requireSearchQuery");
+    expect(DOCUMENT_LIST_BLOCK_FRAGMENT).toContain("respectSeoVisibility");
     expect(DOCUMENT_LIST_BLOCK_FRAGMENT).toContain("initialStateText");
     expect(DOCUMENT_LIST_BLOCK_FRAGMENT).toContain("enableFilters");
     expect(DOCUMENT_LIST_BLOCK_FRAGMENT).toContain("filterOptions[]");

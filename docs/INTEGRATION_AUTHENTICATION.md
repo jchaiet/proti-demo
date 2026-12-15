@@ -1,0 +1,37 @@
+# Integration authentication and trust boundaries
+
+Batch 1C.4 preserves the native Sanity preview and webhook verification protocols. No new credentials, dependencies or infrastructure are required. See [Token permissions](SANITY_TOKEN_PERMISSIONS.md), [API boundary regression](API_BOUNDARY_REGRESSION.md), and [Secret exposure](SECRET_EXPOSURE.md).
+
+## Draft Mode
+
+The enable route delegates secret verification, cookie issuance and redirect control flow to `defineEnableDraftMode` from `next-sanity/draft-mode`. A missing or blank read token returns a generic `503` without creating an authenticated client. Do not substitute a write token. A preview query parameter alone is not authentication. A valid preview URL may itself grant preview access; treat its secret-bearing URL as sensitive. The Viewer credential is intentionally delivered to authorized preview browsers for Live Content, not to ordinary published clients.
+
+All `/api/draft-mode/*` responses have route-specific `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer` configuration. Verify these on actual responses; hosting providers and framework response handling must not cache the authentication endpoints. These headers reduce referrer propagation but do not erase URLs from browser history, access logs or Studio telemetry. Do not log full preview URLs, and restrict access to deployment logs.
+
+Locate requires an active Next.js Draft Mode session before querying Sanity. It accepts the eight document types used by Studio Presentation, bounded document IDs and single-segment locale codes. Invalid inputs or unsafe redirect paths return `400`; unavailable upstream reads return a generic `503`. An unresolved supported document retains the homepage fallback. Taxonomy resolution remains cycle/depth bounded. Locate is not a per-editor or per-document authorization layer: access is limited by the preview session, the shared read credential and the dataset's permissions.
+
+Disable remains a GET route because Studio and the standalone Exit preview control use that contract. It disables Draft Mode and redirects to the same-origin homepage; caller-provided return destinations are ignored. It does not grant access. A cross-site request may end a preview session if its cookie is available; do not treat disable as a general CSRF-protected mutation endpoint. Cookie partitioning and preview activation remain managed by Next.js and Sanity; validate exit behavior in both embedded and standalone preview contexts.
+
+## Webhooks and Forms
+
+Incoming revalidation retains native Sanity signature verification against the original bounded body, runtime payload validation and sanitized diagnostics. Do not replace signature verification with a Host or Origin check. Valid replays are not persistently deduplicated; delivery and content freshness must be tested on a deployed environment.
+
+Forms accept a destination key, never a browser-supplied URL or secret. The same server-only URL validator runs during configuration resolution and forwarding. HTTPS is required in production; local HTTP loopback remains available outside production. Credentials embedded in URLs, fragments, raw whitespace/control characters, backslashes and malformed scheme syntax are rejected. Percent-encoded path/query values are supported; configured query parameters are preserved for integrations that require them. Treat destination URLs containing credentials in query parameters as secrets. Existing HMAC-SHA256 signing of the original serialized body, redirect rejection, eight-second delivery timeout and no-store fetch remain unchanged.
+
+Webhook receivers should verify `X-Proti-Signature` against the exact received bytes with their own configured secret, using constant-time comparison. A valid signature does not prevent replay; use receiver-side timestamp freshness and idempotency appropriate to the integration. New browser submissions include an optional signed `submissionId` to correlate retries; it is not a guarantee of uniqueness across independent attempts or a durable receipt. See [Form submission protection](FORM_SUBMISSION_PROTECTION.md) for the receiver contract. The URL policy is not a DNS/SSRF firewall: a privileged deployment operator can configure HTTPS destinations, including internal addresses. Only configure trusted endpoints and use hosting egress controls if required. Do not send test submissions to live customer destinations without authorization.
+
+## Poll cookies
+
+Poll history uses a domain-separated HMAC-SHA256 signature and constant-time comparison. The parser rejects oversized strings before splitting, invalid IDs, duplicate IDs and malformed signatures. The maximum remains 100 poll fingerprints (2,567 characters for the signed value). The signing secret must contain at least 32 characters after trimming for validation, but the original configured secret is used for HMAC so existing valid cookies are not silently invalidated by this change. Use a cryptographically random secret rather than merely meeting the length requirement. Cookie attributes remain HttpOnly, SameSite=Lax, Path=/, production Secure, and a 30-day maximum age. Signed history is anonymous browser-level repeat-vote protection, not identity authentication or rate limiting. Batch 2C adds bounded per-attempt receipt recovery using a separate HMAC domain with the same secret; it does not establish a persistent visitor identity. See [Poll vote integrity](POLL_VOTE_INTEGRITY.md). Rotation also prevents recovery of old receipts.
+
+## Rotation and deployment
+
+- Preview: create a new Viewer token, replace the Web read token, rebuild/redeploy, verify Preview and Live Content, then revoke the old token. Existing browsers may need to reopen preview; revoke a compromised token promptly.
+- Polls: provision a replacement least-privilege write token and verify test votes in a safe environment before revoking the old credential. Rotating the visitor secret invalidates existing signed histories and can allow previous voters to vote again; there is no dual-key migration in this version.
+- Revalidation: coordinate the Sanity webhook secret and Web configuration, test a signed delivery, and account for a temporary mismatch during rollout. No dual-secret verification is implemented.
+- Forms: coordinate the new signing secret with each receiving service, test a controlled submission, then retire the previous secret. Do not expose destination URLs or secrets through Studio.
+- Provisioning: keep the seed credential CLI-only; revoke or rotate it independently of deployed credentials. Never paste real values into Git, support tickets or CI output.
+
+## Verification
+
+Run the Draft Mode enable/disable/locate, security header, Forms destination/forwarding, Poll visitor/route and revalidation route unit tests, followed by `pnpm verify:all`. Build without visual fixtures and run CMS-backed smoke tests. In a fresh browser, opening locate directly without an authenticated preview must return `401`; opening enable without a preview secret must return `401` when configured or `503` without a read token. Verify no-store and no-referrer headers on all preview endpoints. Open Sanity Presentation, navigate document locations, edit content, switch locale, and exit preview both embedded and standalone. Verify configured Forms and Polls using controlled test content. Actual provider token roles, log access, deployed CSP/HSTS, signed deliveries and cache freshness remain deployment acceptance checks.

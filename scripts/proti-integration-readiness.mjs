@@ -5,21 +5,10 @@
  * shape only; it does not perform live submissions or validate platform abuse controls.
  */
 
+import { parseFormWebhookUrl } from "../web/src/lib/forms/webhook-url.mjs";
+
 const FORM_DESTINATION_KEY = /^[a-z][a-z0-9_-]{0,63}$/;
 
-// Historical settings retained for detection only. Neither API route uses
-// these helpers. Their absence never makes Forms or Polls fail preflight.
-const LEGACY_RATE_LIMIT_KEYS = [
-  "FORM_UPSTASH_REDIS_REST_URL",
-  "FORM_UPSTASH_REDIS_REST_TOKEN",
-  "FORM_RATE_LIMIT_SALT",
-  "FORM_TRUST_PROXY_HEADERS",
-  "FORM_CLIENT_IP_HEADER",
-  "POLL_UPSTASH_REDIS_REST_URL",
-  "POLL_UPSTASH_REDIS_REST_TOKEN",
-  "POLL_RATE_LIMIT_SALT",
-  "POLL_TRUST_PROXY_HEADERS",
-];
 const INTEGRATION_ENV_KEYS = [
   "FORM_WEBHOOK_URL",
   "FORM_WEBHOOK_SECRET",
@@ -27,7 +16,6 @@ const INTEGRATION_ENV_KEYS = [
   "FORM_ALLOWED_ORIGINS",
   "POLL_VISITOR_SECRET",
   "POLL_ALLOWED_ORIGINS",
-  ...LEGACY_RATE_LIMIT_KEYS,
   "SANITY_API_WRITE_TOKEN",
   "PROTI_VISUAL_FIXTURES",
   "NODE_ENV",
@@ -49,21 +37,8 @@ const production = (env) =>
 
 /** Return only an enum: never return or print sensitive URL fragments. */
 function endpointStatus(value, { allowLocalHttp = false } = {}) {
-  try {
-    const url = new URL(value);
-    if (!url.hostname || url.username || url.password) return "invalid";
-    if (url.protocol === "https:") return "https";
-    if (
-      allowLocalHttp &&
-      url.protocol === "http:" &&
-      ["localhost", "127.0.0.1"].includes(url.hostname)
-    ) {
-      return "local-http";
-    }
-  } catch {
-    // Invalid URL. Do not disclose it in diagnostics.
-  }
-  return "invalid";
+  const url = parseFormWebhookUrl(value, { allowLocalHttp });
+  return !url ? "invalid" : url.protocol === "https:" ? "https" : "local-http";
 }
 
 function originStatus(value, isProduction) {
@@ -218,7 +193,7 @@ function checkForms(env, output) {
           ? result(
               "fail",
               "Form default webhook",
-              "Webhook URL must use HTTPS and contain no embedded credentials (local HTTP is development-only).",
+              "Webhook URL must use HTTPS, without credentials, fragments, backslashes or internal whitespace (local HTTP is development-only).",
             )
           : result(
               state === "local-http" ? "warn" : "pass",
@@ -270,7 +245,7 @@ function checkForms(env, output) {
     result(
       "warn",
       "Form abuse protection",
-      "Application-level rate limiting is not enabled. Consider hosting-platform protections for public form endpoints.",
+      "Process-local rate limits are enabled; distributed abuse protection is not guaranteed. Review hosting-platform protections for public form endpoints.",
     ),
   );
 }
@@ -282,11 +257,17 @@ function checkPolls(env, output) {
   ]);
   if (!configured) {
     output.push(
-      result(
-        "pass",
-        "Polls",
-        "No poll-specific settings configured (optional integration).",
-      ),
+      has(env, "SANITY_API_WRITE_TOKEN")
+        ? result(
+            "warn",
+            "Poll visitor signing",
+            "SANITY_API_WRITE_TOKEN is configured but POLL_VISITOR_SECRET is missing; Poll voting is unavailable. Set a secret of at least 32 characters if using Polls.",
+          )
+        : result(
+            "pass",
+            "Polls",
+            "No poll-specific settings configured (optional integration).",
+          ),
     );
     return;
   }
@@ -295,7 +276,7 @@ function checkPolls(env, output) {
       result(
         "fail",
         "Poll visitor signing",
-        "POLL_VISITOR_SECRET must contain at least 32 characters.",
+        "POLL_VISITOR_SECRET must contain at least 32 characters after trimming whitespace.",
       ),
     );
   } else {
@@ -325,7 +306,7 @@ function checkPolls(env, output) {
     result(
       "warn",
       "Poll vote deduplication",
-      "Signed visitor cookies deter repeat votes but do not provide exact-once enforcement across browsers or cleared cookies.",
+      "Signed visitor cookies and bounded recent vote-attempt receipts deter repeats and recover recent retries; they do not provide exact-once enforcement across browsers, cleared cookies or evicted receipts.",
     ),
   );
 }
@@ -349,17 +330,10 @@ export function checkIntegrationReadiness(webEnv = {}, runtimeEnv = {}) {
   const output = [];
   checkForms(env, output);
   checkPolls(env, output);
-  if (hasAny(env, LEGACY_RATE_LIMIT_KEYS)) {
-    output.push(
-      result(
-        "warn",
-        "Unused rate-limit settings",
-        "Legacy Form/Poll Redis settings are present, but neither route uses Redis. Review and remove unused deployment secrets.",
-      ),
-    );
-  }
 
-  const fixtureFlag = defined(env, "PROTI_VISUAL_FIXTURES");
+  const fixtureFlag = has(env, "PROTI_VISUAL_FIXTURES")
+    ? env.PROTI_VISUAL_FIXTURES
+    : "";
   if (fixtureFlag && fixtureFlag !== "0" && fixtureFlag !== "1") {
     output.push(
       result(

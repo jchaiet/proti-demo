@@ -94,7 +94,7 @@ it("resolves Site origin and organization logo through the logo image preset", a
     },
     {
       next: {
-        revalidate: false,
+        revalidate: 300,
       },
     },
   );

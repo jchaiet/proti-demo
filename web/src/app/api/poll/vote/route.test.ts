@@ -1,31 +1,49 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// Use the real policy implementation with fresh counters for each test.
+vi.mock("@/lib/security/rate-limit", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/security/rate-limit")>();
+  return { ...actual, limitApiRequest: vi.fn(actual.createApiRateLimiter()) };
+});
+import {
+  API_RATE_POLICIES,
+  createApiRateLimiter,
+  limitApiRequest,
+} from "@/lib/security/rate-limit";
+
 const {
   fetchMock,
+  withConfig,
   getDocument,
   createIfNotExists,
   commit,
   patch,
   setIfMissing,
   inc,
+  ifRevisionId,
+  set,
 } = vi.hoisted(() => ({
   fetchMock: vi.fn(),
+  withConfig: vi.fn(),
   getDocument: vi.fn(),
   createIfNotExists: vi.fn(),
   commit: vi.fn(),
   patch: vi.fn(),
   setIfMissing: vi.fn(),
   inc: vi.fn(),
+  ifRevisionId: vi.fn(),
+  set: vi.fn(),
 }));
 
 vi.mock("@/sanity/client", () => ({
   sanityClient: {
-    withConfig: () => ({
+    withConfig: withConfig.mockImplementation(() => ({
       fetch: fetchMock,
       getDocument,
       createIfNotExists,
       patch,
-    }),
+    })),
   },
 }));
 
@@ -77,16 +95,22 @@ function diagnosticRecords(spy: {
   );
 }
 
-describe("cookie-only polls: mutation and hydration", () => {
+describe("Poll mutation and hydration", () => {
   beforeEach(() => {
+    vi.mocked(limitApiRequest).mockImplementation(createApiRateLimiter());
     vi.stubEnv("POLL_VISITOR_SECRET", secret);
     vi.stubEnv("SANITY_API_WRITE_TOKEN", "test-write-token");
+    vi.stubEnv("SANITY_API_READ_TOKEN", "test-viewer-token");
+    vi.stubEnv("SANITY_API_SEED_TOKEN", "test-seed-token");
+    withConfig.mockClear();
     vi.stubEnv("POLL_ALLOWED_ORIGINS", "https://example.com");
     fetchMock.mockReset().mockResolvedValue(true);
     getDocument.mockReset().mockResolvedValue({ votes: { yes: 4, no: 2 } });
     createIfNotExists.mockReset().mockResolvedValue({});
     commit.mockReset().mockResolvedValue({ votes: { yes: 5, no: 2 } });
-    patch.mockReset().mockReturnValue({ setIfMissing, inc });
+    patch.mockReset().mockReturnValue({ setIfMissing, inc, ifRevisionId });
+    ifRevisionId.mockReset().mockReturnValue({ set });
+    set.mockReset().mockReturnValue({ setIfMissing });
     setIfMissing.mockReset().mockReturnValue({ inc });
     inc.mockReset().mockReturnValue({ commit });
   });
@@ -94,6 +118,30 @@ describe("cookie-only polls: mutation and hydration", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
+  });
+
+  it("uses only the deployed write token for published Poll reads and mutations", async () => {
+    expect((await GET(get())).status).toBe(200);
+    expect((await POST(post())).status).toBe(200);
+    expect(withConfig).toHaveBeenCalledTimes(2);
+    for (const call of withConfig.mock.calls) {
+      expect(call).toEqual([
+        {
+          token: "test-write-token",
+          perspective: "published",
+          useCdn: false,
+        },
+      ]);
+    }
+  });
+
+  it("never falls back to a Viewer or provisioning credential for Polls", async () => {
+    vi.stubEnv("SANITY_API_WRITE_TOKEN", "");
+    expect((await GET(get())).status).toBe(503);
+    expect((await POST(post())).status).toBe(503);
+    expect(withConfig).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(commit).not.toHaveBeenCalled();
   });
 
   it("returns a vote tally and sets the cookie only after a confirmed increment", async () => {
@@ -201,8 +249,6 @@ describe("cookie-only polls: mutation and hydration", () => {
   });
 
   it("continues requiring the signing secret and write token, without Redis", async () => {
-    vi.stubEnv("POLL_UPSTASH_REDIS_REST_URL", "");
-    vi.stubEnv("POLL_UPSTASH_REDIS_REST_TOKEN", "");
     expect((await POST(post())).status).toBe(200);
     vi.stubEnv("POLL_VISITOR_SECRET", "short");
     expect((await GET(get())).status).toBe(503);
@@ -462,5 +508,219 @@ describe("cookie-only polls: mutation and hydration", () => {
       },
     ]);
     expect(JSON.stringify(diagnosticRecords(error))).not.toContain(secret);
+  });
+
+  const attemptId = "0123456789abcdef0123456789abcdef";
+  const attempt = { ...data, attemptId };
+  const result = (
+    rev = "rev-1",
+    votes = { yes: 4, no: 2 },
+    receipts?: string[],
+  ) => ({
+    _type: "pollResult",
+    _rev: rev,
+    votes,
+    ...(receipts ? { recentVoteReceipts: receipts } : {}),
+  });
+
+  it("records a scoped receipt and the increment in the same revision-checked patch", async () => {
+    getDocument.mockResolvedValue(result());
+    commit.mockImplementation(async () =>
+      result(
+        "rev-2",
+        { yes: 5, no: 2 },
+        set.mock.calls[0][0].recentVoteReceipts,
+      ),
+    );
+    const response = await POST(post(attempt));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      votes: { yes: 5, no: 2 },
+      alreadyVoted: false,
+    });
+    expect(responseCookie(response)).toBeTruthy();
+    expect(ifRevisionId).toHaveBeenCalledWith("rev-1");
+    expect(inc).toHaveBeenCalledWith({ "votes['yes']": 1 });
+    expect(createIfNotExists).not.toHaveBeenCalled();
+    expect(set.mock.calls[0][0].recentVoteReceipts).toEqual([
+      expect.stringMatching(/^[a-f0-9]{64}$/),
+    ]);
+    expect(JSON.stringify(set.mock.calls)).not.toContain(attemptId);
+    expect(fetchMock.mock.calls[0][1]).toEqual(data);
+  });
+
+  it("recovers an accepted attempt after a lost response, even if the retry changes option", async () => {
+    let current = result();
+    getDocument.mockImplementation(async () => current);
+    commit.mockImplementationOnce(async () => {
+      current = result(
+        "rev-2",
+        { yes: 5, no: 2 },
+        set.mock.calls[0][0].recentVoteReceipts,
+      );
+      throw new Error("response lost");
+    });
+    const first = await POST(post(attempt));
+    expect(first.status).toBe(503);
+    expect(first.headers.get("set-cookie")).toBeNull();
+    const retry = await POST(post({ ...attempt, optionId: "no" }));
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual({
+      votes: { yes: 5, no: 2 },
+      alreadyVoted: true,
+    });
+    expect(responseCookie(retry)).toBeTruthy();
+    expect(commit).toHaveBeenCalledTimes(1);
+  });
+
+  it("recovers the same receipt after a different server commits during a revision conflict", async () => {
+    let current = result();
+    getDocument.mockImplementation(async () => current);
+    commit.mockImplementationOnce(async () => {
+      current = result(
+        "rev-2",
+        { yes: 5, no: 2 },
+        set.mock.calls[0][0].recentVoteReceipts,
+      );
+      throw { statusCode: 409 };
+    });
+    const response = await POST(post(attempt));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      votes: { yes: 5, no: 2 },
+      alreadyVoted: true,
+    });
+    expect(commit).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-reads on a competing distinct vote and preserves both increments", async () => {
+    const otherReceipt = "f".repeat(64);
+    let current = result();
+    getDocument.mockImplementation(async () => current);
+    commit
+      .mockImplementationOnce(async () => {
+        current = result("rev-2", { yes: 4, no: 3 }, [otherReceipt]);
+        throw { statusCode: 409 };
+      })
+      .mockImplementationOnce(async () =>
+        result(
+          "rev-3",
+          { yes: 5, no: 3 },
+          set.mock.calls[1][0].recentVoteReceipts,
+        ),
+      );
+    const response = await POST(post(attempt));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      votes: { yes: 5, no: 3 },
+      alreadyVoted: false,
+    });
+    expect(ifRevisionId.mock.calls).toEqual([["rev-1"], ["rev-2"]]);
+    expect(set.mock.calls[1][0].recentVoteReceipts).toEqual([
+      otherReceipt,
+      expect.any(String),
+    ]);
+  });
+
+  it("bounds conflict retries and does not issue a cookie on failure", async () => {
+    getDocument.mockResolvedValue(result());
+    commit.mockRejectedValue({ statusCode: 409 });
+    const response = await POST(post(attempt));
+    expect(response.status).toBe(409);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(commit).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects overlapping copies of an attempt before a second lookup, then releases the guard", async () => {
+    let release!: (value: boolean) => void;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const first = POST(post(attempt));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect((await POST(post(attempt))).status).toBe(409);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    release(false);
+    expect((await first).status).toBe(404);
+    getDocument.mockResolvedValue(result());
+    commit.mockImplementation(async () =>
+      result(
+        "rev-2",
+        { yes: 5, no: 2 },
+        set.mock.calls[0][0].recentVoteReceipts,
+      ),
+    );
+    expect((await POST(post(attempt))).status).toBe(200);
+  });
+
+  it("initializes a new result before applying the revision-checked patch", async () => {
+    getDocument
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(result("rev-1", { yes: 0, no: 0 }));
+    commit.mockImplementation(async () =>
+      result(
+        "rev-2",
+        { yes: 1, no: 0 },
+        set.mock.calls[0][0].recentVoteReceipts,
+      ),
+    );
+    expect((await POST(post(attempt))).status).toBe(200);
+    expect(createIfNotExists).toHaveBeenCalledTimes(1);
+    expect(ifRevisionId).toHaveBeenCalledWith("rev-1");
+  });
+
+  it("does not accept a mutation response that omits the stored receipt", async () => {
+    getDocument.mockResolvedValue(result());
+    commit.mockResolvedValue(result("rev-2", { yes: 5, no: 2 }));
+    const response = await POST(post(attempt));
+    expect(response.status).toBe(503);
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("does not change older signed cookies or expose receipts in status results", async () => {
+    const old = await POST(post());
+    const cookie = responseCookie(old);
+    getDocument.mockResolvedValue(
+      result("rev-2", { yes: 5, no: 2 }, ["f".repeat(64)]),
+    );
+    const response = await POST(post(attempt, cookie));
+    expect(await response.json()).toEqual({
+      votes: { yes: 5, no: 2 },
+      alreadyVoted: true,
+    });
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(ifRevisionId).not.toHaveBeenCalled();
+    expect(await (await GET(get(cookie))).json()).toEqual({
+      votes: { yes: 5, no: 2 },
+      alreadyVoted: true,
+    });
+  });
+
+  it("rejects excessive votes and status requests before Sanity; their budgets are independent", async () => {
+    vi.stubEnv("VERCEL", "1");
+    const vote = post();
+    const status = get();
+    for (const req of [vote, status])
+      req.headers.set("x-vercel-forwarded-for", "192.0.2.1");
+    for (let i = 0; i < API_RATE_POLICIES.pollVote.perClient; i++)
+      expect(limitApiRequest("pollVote", vote)).toBeNull();
+    const rejected = await POST(vote);
+    expect(rejected.status).toBe(429);
+    expect(rejected.headers.get("retry-after")).toBeTruthy();
+    expect(vote.bodyUsed).toBe(false);
+    expect(rejected.headers.get("set-cookie")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(patch).not.toHaveBeenCalled();
+    expect((await GET(status)).status).toBe(200);
+    fetchMock.mockClear();
+    getDocument.mockClear();
+    for (let i = 1; i < API_RATE_POLICIES.pollStatus.perClient; i++)
+      expect(limitApiRequest("pollStatus", status)).toBeNull();
+    expect((await GET(status)).status).toBe(429);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(getDocument).not.toHaveBeenCalled();
   });
 });

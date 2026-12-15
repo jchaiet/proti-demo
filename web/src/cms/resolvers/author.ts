@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import type {
   AuthorLocaleLinks,
   CmsAuthor,
@@ -196,67 +198,80 @@ const AUTHOR_ARTICLES_QUERY = `
   }
 `;
 
+// Primitive arguments allow independent metadata and page callers to share a
+// render-local lookup. Keep stega-enabled preview reads separate.
+const getAuthorBySlugCached = cache(
+  async (
+    siteId: string,
+    locale: string,
+    slug: string,
+    visualEditing: boolean,
+  ): Promise<CmsAuthor | null> => {
+    if (!siteId || !locale || !slug) {
+      return null;
+    }
+
+    const record = await sanityFetch<AuthorQueryRecord | null>(
+      AUTHOR_BY_SLUG_QUERY,
+      {
+        siteId,
+        locale,
+        slug,
+      },
+      { visualEditing },
+    );
+
+    if (!record) {
+      return null;
+    }
+
+    const {
+      bioPortableText,
+      bioLegacy,
+      defaultLocale,
+      translatedLocales,
+      image,
+      ...author
+    } = record;
+
+    const richText = portableTextToMarkdown(bioPortableText);
+
+    const plainText = portableTextToPlainText(bioPortableText);
+
+    return {
+      ...author,
+
+      bio: plainText || bioLegacy || undefined,
+
+      bioPortableText: bioPortableText?.length ? bioPortableText : undefined,
+
+      bioRichText: richText || bioLegacy || undefined,
+
+      imageUrl: resolveSanityImagePreset(image, "avatar"),
+
+      socialImageUrl: resolveSanityImagePreset(image, "social"),
+
+      imageAlt: image?.alt ?? "",
+
+      availableLocales: Array.from(
+        new Set(
+          [
+            defaultLocale,
+            ...(Array.isArray(translatedLocales) ? translatedLocales : []),
+          ].filter((value): value is string => Boolean(value)),
+        ),
+      ),
+    };
+  },
+);
+
 export async function getAuthorBySlug({
   siteId,
   locale,
   slug,
   visualEditing = false,
 }: GetAuthorBySlugOptions): Promise<CmsAuthor | null> {
-  if (!siteId || !locale || !slug) {
-    return null;
-  }
-
-  const record = await sanityFetch<AuthorQueryRecord | null>(
-    AUTHOR_BY_SLUG_QUERY,
-    {
-      siteId,
-      locale,
-      slug,
-    },
-    { visualEditing },
-  );
-
-  if (!record) {
-    return null;
-  }
-
-  const {
-    bioPortableText,
-    bioLegacy,
-    defaultLocale,
-    translatedLocales,
-    image,
-    ...author
-  } = record;
-
-  const richText = portableTextToMarkdown(bioPortableText);
-
-  const plainText = portableTextToPlainText(bioPortableText);
-
-  return {
-    ...author,
-
-    bio: plainText || bioLegacy || undefined,
-
-    bioPortableText: bioPortableText?.length ? bioPortableText : undefined,
-
-    bioRichText: richText || bioLegacy || undefined,
-
-    imageUrl: resolveSanityImagePreset(image, "avatar"),
-
-    socialImageUrl: resolveSanityImagePreset(image, "social"),
-
-    imageAlt: image?.alt ?? "",
-
-    availableLocales: Array.from(
-      new Set(
-        [
-          defaultLocale,
-          ...(Array.isArray(translatedLocales) ? translatedLocales : []),
-        ].filter((value): value is string => Boolean(value)),
-      ),
-    ),
-  };
+  return getAuthorBySlugCached(siteId, locale, slug, visualEditing);
 }
 
 export async function getAuthorPage({

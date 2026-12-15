@@ -200,6 +200,9 @@ export interface CmsDocumentListBlock {
 
   requireSearchQuery?: boolean;
 
+  /** Apply the public Search indexing and canonical URL eligibility rules. */
+  respectSeoVisibility?: boolean;
+
   initialStateText?: string;
 
   enableFilters?: boolean;

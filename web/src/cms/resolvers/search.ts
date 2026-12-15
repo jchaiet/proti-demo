@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import type { CmsImage } from "@/cms/types";
 
 import type {
@@ -10,11 +12,19 @@ import type {
   SearchTaxonomyMatch,
 } from "@/cms/types/search";
 
-import { resolveSanityImagePreset } from "@/cms/resolvers/image";
+import {
+  resolveSanityImagePreset,
+  resolveSanityImageSrcSet,
+} from "@/cms/resolvers/image";
+import { SANITY_RESPONSIVE_WIDTHS } from "@/cms/resolvers/image-widths";
 import { CARD_IMAGE_PRESET_SIZE } from "@/cms/resolvers/image-presets";
 import { extractVisibleText } from "@/cms/search/visible-text";
 
-import { sanityFetch } from "@/sanity/fetch";
+import { sanityFetch, type SanityFetchOptions } from "@/sanity/fetch";
+import {
+  canCachePublishedSearchSource,
+  readCachedPublishedSearchSource,
+} from "@/sanity/queries/search-source";
 
 import {
   SEARCH_CONTENT_QUERY,
@@ -116,6 +126,7 @@ const SEARCH_CONTENT_TYPES: SearchContentType[] = [
 
 interface IndexedDocument {
   result: SearchResult;
+  image?: CmsImage;
 
   score: number;
 
@@ -611,6 +622,39 @@ function sortResults(
   }
 }
 
+// Preserve render-local memoization, including the perspective and cache
+// eligibility in the key. Eligible callers use the same published source key;
+// uncached request-perspective reads still inherit authenticated Draft Mode.
+type SearchPerspective = NonNullable<SearchContentOptions["perspective"]>;
+
+function searchSourceOptions(
+  perspective: SearchPerspective,
+): SanityFetchOptions {
+  return {
+    revalidate: 0,
+    ...(perspective === "request" ? {} : { perspective: "published" }),
+  };
+}
+
+const readSearchSource = cache(
+  async <T>(
+    query: string,
+    siteId: string,
+    locale: string,
+    perspective: SearchPerspective,
+    usePersistentCache: boolean,
+  ): Promise<T> => {
+    if (usePersistentCache) {
+      return readCachedPublishedSearchSource<T>(query, siteId, locale);
+    }
+    return sanityFetch<T>(
+      query,
+      { siteId, locale },
+      searchSourceOptions(perspective),
+    );
+  },
+);
+
 export async function searchContent(
   options: SearchContentOptions,
 ): Promise<SearchResponse> {
@@ -719,36 +763,37 @@ export async function searchContent(
     };
   }
 
+  const perspective = options.perspective ?? "published";
+  const { siteId, locale } = options;
+  const usePersistentCache = await canCachePublishedSearchSource(perspective);
+  const sourcePerspective = usePersistentCache ? "published" : perspective;
   const fetchStart = searchPerfEnabled ? performance.now() : 0;
   const [site, documents, taxonomyDocuments] = await Promise.all([
     measureSanityFetch("site", () =>
-      sanityFetch<SearchSiteSettings | null>(
+      readSearchSource<SearchSiteSettings | null>(
         SEARCH_SITE_SETTINGS_QUERY,
-        {
-          siteId: options.siteId,
-          locale: options.locale,
-        },
-        { revalidate: 0 },
+        siteId,
+        locale,
+        sourcePerspective,
+        usePersistentCache,
       ),
     ),
     measureSanityFetch("content", () =>
-      sanityFetch<RawSearchDocument[]>(
+      readSearchSource<RawSearchDocument[]>(
         SEARCH_CONTENT_QUERY,
-        {
-          siteId: options.siteId,
-          locale: options.locale,
-        },
-        { revalidate: 0 },
+        siteId,
+        locale,
+        sourcePerspective,
+        usePersistentCache,
       ),
     ),
     measureSanityFetch("taxonomy", () =>
-      sanityFetch<RawTaxonomy[]>(
+      readSearchSource<RawTaxonomy[]>(
         SEARCH_TAXONOMY_QUERY,
-        {
-          siteId: options.siteId,
-          locale: options.locale,
-        },
-        { revalidate: 0 },
+        siteId,
+        locale,
+        sourcePerspective,
+        usePersistentCache,
       ),
     ),
   ]);
@@ -849,6 +894,8 @@ export async function searchContent(
 
     const bodyText = extractVisibleText(document.sections);
 
+    const normalizedBodyText = normalizeText(bodyText);
+
     const titleText = normalizeText(document.title);
 
     const summaryText = normalizeText(document.summary);
@@ -901,7 +948,7 @@ export async function searchContent(
 
       summary: summaryText,
 
-      body: normalizeText(bodyText),
+      body: normalizedBodyText,
 
       author: authorText,
 
@@ -953,6 +1000,7 @@ export async function searchContent(
 
     indexed.push({
       result,
+      ...(options.includeResponsiveImages ? { image: document.image } : {}),
       score,
 
       searchableText,
@@ -960,7 +1008,7 @@ export async function searchContent(
       titleText,
       summaryText,
 
-      bodyText: normalizeText(bodyText),
+      bodyText: normalizedBodyText,
 
       authorText,
       taxonomyText,
@@ -1057,9 +1105,28 @@ export async function searchContent(
 
   const start = (safePage - 1) * pageSize;
 
-  const results = limited
-    .slice(start, start + pageSize)
-    .map((item) => item.result);
+  const results = limited.slice(start, start + pageSize).map((item) => {
+    // Keep candidate generation out of the full matching/indexing loop.
+    // Document Lists and existing callers retain their fixed URL contract.
+    if (
+      !options.includeResponsiveImages ||
+      !item.result.imageUrl ||
+      !item.image?.asset?._ref
+    ) {
+      return item.result;
+    }
+
+    const imageSrcSet = resolveSanityImageSrcSet(
+      item.image,
+      SANITY_RESPONSIVE_WIDTHS.standard,
+      {
+        aspectRatio:
+          CARD_IMAGE_PRESET_SIZE.width / CARD_IMAGE_PRESET_SIZE.height,
+      },
+    );
+
+    return imageSrcSet ? { ...item.result, imageSrcSet } : item.result;
+  });
 
   if (searchPerfEnabled) {
     console.info(
@@ -1067,6 +1134,16 @@ export async function searchContent(
       JSON.stringify({
         stage: "resolver",
         queryIsEmpty: query.length === 0,
+        // These are observed waits, not necessarily upstream network requests.
+        sourceCacheEligible: usePersistentCache,
+        perspective,
+        respectSeoVisibility,
+        explicitNoindexDocuments: documents.filter(
+          (document) => document.seo?.indexing === "noindex",
+        ).length,
+        nonIndexableDocuments: documents.filter(
+          (document) => !isIndexable(document, site),
+        ).length,
         fetchMs: searchFetchMs,
         parallelFetchMs,
         indexMs,

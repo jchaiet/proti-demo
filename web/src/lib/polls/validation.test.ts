@@ -46,6 +46,38 @@ describe("poll vote validation", () => {
     await expect(readPollVoteBody(req)).resolves.toEqual({ status: "invalid" });
   });
 
+  it("accepts only canonical random attempt identifiers, and permits older clients", () => {
+    const attemptId = "0123456789abcdef0123456789abcdef";
+    expect(parsePollVote({ ...valid, attemptId })).toEqual({
+      ...valid,
+      attemptId,
+    });
+    for (const bad of [null, "", "A".repeat(32), "a".repeat(33), 123]) {
+      expect(parsePollVote({ ...valid, attemptId: bad })).toBeNull();
+    }
+  });
+
+  it("rejects invalid UTF-8 before parsing JSON", async () => {
+    const req = new Request("http://localhost/api/poll/vote", {
+      method: "POST",
+      body: new Uint8Array([34, 255, 34]),
+    });
+    expect(await readPollVoteBody(req)).toEqual({ status: "invalid" });
+  });
+
+  it("cancels a stalled body within its deadline", async () => {
+    const cancel = vi.fn();
+    const req = new Request("http://localhost/api/poll/vote", {
+      method: "POST",
+      body: new ReadableStream({ cancel }),
+      duplex: "half",
+    } as RequestInit);
+    expect(await readPollVoteBody(req, 2048, 20)).toEqual({
+      status: "timeout",
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it("checks the exact allowlisted origin", () => {
     vi.stubEnv(
       "POLL_ALLOWED_ORIGINS",

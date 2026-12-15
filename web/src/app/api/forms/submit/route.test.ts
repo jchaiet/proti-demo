@@ -1,5 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// Use the real policy implementation with fresh counters for each test.
+vi.mock("@/lib/security/rate-limit", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/security/rate-limit")>();
+  return { ...actual, limitApiRequest: vi.fn(actual.createApiRateLimiter()) };
+});
+import {
+  API_RATE_POLICIES,
+  createApiRateLimiter,
+  limitApiRequest,
+} from "@/lib/security/rate-limit";
+
 vi.mock("@/lib/forms/published-form", () => ({ findPublishedForm: vi.fn() }));
 vi.mock("@/lib/forms/webhook", () => ({ forwardFormSubmission: vi.fn() }));
 
@@ -31,6 +43,7 @@ function request(
 }
 
 beforeEach(() => {
+  vi.mocked(limitApiRequest).mockImplementation(createApiRateLimiter());
   vi.stubEnv("NODE_ENV", "test");
   vi.stubEnv("FORM_ALLOWED_ORIGINS", "");
   vi.stubEnv("VERCEL", "");
@@ -627,6 +640,169 @@ describe("POST /api/forms/submit — trusted conditional visibility", () => {
     expect(await response.json()).toEqual({
       error: "Invalid form configuration.",
     });
+    expect(forward).not.toHaveBeenCalled();
+  });
+});
+
+describe("early request and attempt protection", () => {
+  const identified = {
+    ...payload,
+    submissionId: "0123456789abcdef0123456789abcdef",
+  };
+
+  it.each(
+    [
+      null,
+      [],
+      "fields",
+      Object.fromEntries(
+        Array.from({ length: 101 }, (_, i) => [`field${i}`, "a"]),
+      ),
+      { ["x".repeat(101)]: "a" },
+    ].map((fields) => ({ fields })),
+  )(
+    "rejects invalid field envelopes before querying Sanity",
+    async ({ fields }) => {
+      expect((await POST(request({ ...payload, fields }))).status).toBe(400);
+      expect(find).not.toHaveBeenCalled();
+      expect(forward).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    null,
+    42,
+    "short",
+    "a".repeat(33),
+    "Z".repeat(32),
+    "a".repeat(32) + "\n",
+  ])(
+    "rejects invalid supplied submission identifiers",
+    async (submissionId) => {
+      expect((await POST(request({ ...payload, submissionId }))).status).toBe(
+        400,
+      );
+      expect(find).not.toHaveBeenCalled();
+      expect(forward).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["-1", "1.5", "garbage"])(
+    "rejects invalid Content-Length: %s",
+    async (length) => {
+      const req = request();
+      req.headers.set("content-length", length);
+      expect((await POST(req)).status).toBe(400);
+      expect(find).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects invalid UTF-8 instead of replacing bytes in the answers", async () => {
+    const req = new Request("https://proti.test/api/forms/submit", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://proti.test",
+      },
+      body: Uint8Array.of(0x7b, 0xff, 0x7d),
+    });
+    expect((await POST(req)).status).toBe(400);
+    expect(find).not.toHaveBeenCalled();
+  });
+
+  it("returns 408 for a stalled body without CMS or webhook work", async () => {
+    vi.useFakeTimers();
+    try {
+      const cancel = vi.fn();
+      const init: RequestInit & { duplex: "half" } = {
+        method: "POST",
+        duplex: "half",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://proti.test",
+        },
+        body: new ReadableStream<Uint8Array>({ cancel }),
+      };
+      const req = new Request("https://proti.test/api/forms/submit", init);
+      const result = POST(req);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect((await result).status).toBe(408);
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(req.body?.locked).toBe(false);
+      expect(find).not.toHaveBeenCalled();
+      expect(forward).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("rejects overlapping identical attempts before another Sanity query, then permits a retry", async () => {
+    let finish!: (result: "ok" | "unavailable") => void;
+    let started!: () => void;
+    const deliveryStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    forward.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+          started();
+        }),
+    );
+    const first = POST(request(identified));
+    await deliveryStarted;
+    try {
+      const duplicate = await POST(request(identified));
+      expect(duplicate.status).toBe(409);
+      expect(duplicate.headers.get("cache-control")).toBe("no-store");
+      expect(find).toHaveBeenCalledOnce();
+      expect(forward).toHaveBeenCalledOnce();
+    } finally {
+      finish("unavailable");
+    }
+    expect((await first).status).toBe(502);
+    expect((await POST(request(identified))).status).toBe(200);
+    expect(forward).toHaveBeenCalledTimes(2);
+    for (const [submission] of forward.mock.calls)
+      expect(submission.submissionId).toBe(identified.submissionId);
+  });
+
+  it("releases an attempt when the published lookup throws", async () => {
+    find.mockRejectedValueOnce(new Error("lookup failed"));
+    expect((await POST(request(identified))).status).toBe(503);
+    expect((await POST(request(identified))).status).toBe(200);
+    expect(forward).toHaveBeenCalledOnce();
+  });
+
+  it("does not add an identifier to legacy webhook bodies", async () => {
+    expect((await POST(request())).status).toBe(200);
+    expect(forward.mock.calls[0][0]).not.toHaveProperty("submissionId");
+  });
+
+  it("keeps honeypot rejection silent even for malformed attempt metadata", async () => {
+    expect(
+      (
+        await POST(
+          request({ ...identified, honeypot: "filled", submissionId: 1 }),
+        )
+      ).status,
+    ).toBe(200);
+    expect(find).not.toHaveBeenCalled();
+    expect(forward).not.toHaveBeenCalled();
+  });
+
+  it("rejects an exhausted request budget before body parsing, Sanity or delivery", async () => {
+    vi.stubEnv("VERCEL", "1");
+    const req = request();
+    req.headers.set("x-vercel-forwarded-for", "192.0.2.1");
+    for (let i = 0; i < API_RATE_POLICIES.formSubmit.perClient; i++)
+      expect(limitApiRequest("formSubmit", req)).toBeNull();
+    const response = await POST(req);
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBeTruthy();
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(req.bodyUsed).toBe(false);
+    expect(find).not.toHaveBeenCalled();
     expect(forward).not.toHaveBeenCalled();
   });
 });

@@ -6,7 +6,7 @@ const submission = {
   formKey: "contact-form",
   blockKey: "form-block",
   siteId: "site-one",
-  locale: "us-en",
+  locale: "en-us",
   fields: { name: "Example Tester", email: "test@example.com" },
   submittedAt: "2026-10-29T12:00:00.000Z",
 };
@@ -39,6 +39,32 @@ describe("webhook forwarding", () => {
     expect(options.cache).toBe("no-store");
   });
 
+  it.each([
+    "https://example.test/hook#fragment",
+    "https://user:pass@example.test/hook",
+    "https:///example.test/hook",
+    "http://example.test/hook",
+  ])("does not deliver to rejected destinations: %s", async (url) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    expect(
+      await forwardFormSubmission(submission, { url, secret: "secret" }),
+    ).toBe("unavailable");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not deliver when the signing secret is whitespace", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    expect(
+      await forwardFormSubmission(submission, {
+        url: "https://example.test/hook",
+        secret: "   ",
+      }),
+    ).toBe("unavailable");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("rejects delivery errors without logging or returning form values", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: false });
     vi.stubGlobal("fetch", fetchMock);
@@ -49,4 +75,27 @@ describe("webhook forwarding", () => {
       }),
     ).toBe("unavailable");
   });
+});
+
+it("signs the attempt identifier as part of the original body, without automatic retries", async () => {
+  const attempt = {
+    ...submission,
+    submissionId: "0123456789abcdef0123456789abcdef",
+  };
+  const fetchMock = vi
+    .fn()
+    .mockRejectedValue(new Error("delivery outcome unknown"));
+  vi.stubGlobal("fetch", fetchMock);
+  expect(
+    await forwardFormSubmission(attempt, {
+      url: "https://example.test/hook",
+      secret: "test-secret",
+    }),
+  ).toBe("unavailable");
+  expect(fetchMock).toHaveBeenCalledOnce();
+  const [, options] = fetchMock.mock.calls[0];
+  expect(JSON.parse(options.body).submissionId).toBe(attempt.submissionId);
+  expect(options.headers["X-Proti-Signature"]).toBe(
+    `sha256=${createHmac("sha256", "test-secret").update(options.body).digest("hex")}`,
+  );
 });

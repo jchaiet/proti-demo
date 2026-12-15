@@ -1,32 +1,13 @@
-"use client";
-
 import { CARD_IMAGE_PRESET_SIZE } from "@/cms/resolvers/image-presets";
 
 import Image from "next/image";
 
-import {
-  FaBluesky,
-  FaFacebookF,
-  FaGithub,
-  FaGlobe,
-  FaInstagram,
-  FaLinkedinIn,
-  FaTwitter,
-  FaXTwitter,
-  FaYoutube,
-} from "react-icons/fa6";
-
-import { Button } from "mino-ui/core/Button";
-import { ButtonGroup } from "mino-ui/core/ButtonGroup";
-import { Divider } from "mino-ui/core/Divider";
 import { Heading } from "mino-ui/core/Heading";
-
-import type { ContentBlockProps } from "mino-ui/blocks/ContentBlock";
-
-import { DocumentListBlock } from "mino-ui/blocks/DocumentListBlock";
 import type { DocumentItem } from "mino-ui/blocks/DocumentListBlock";
 
-import { RichTextBlock } from "mino-ui/blocks/RichTextBlock";
+import { AuthorSocialLinks } from "./AuthorSocialLinks";
+import { AuthorArticles } from "./AuthorArticles";
+import { AuthorLegacyBio } from "./AuthorLegacyBio";
 
 import { RichText } from "@/components/BlockRenderer/RichText";
 
@@ -99,161 +80,6 @@ function formatPublishedDate(
   }
 }
 
-type SocialNetwork =
-  | "bluesky"
-  | "facebook"
-  | "github"
-  | "instagram"
-  | "linkedin"
-  | "twitter"
-  | "x"
-  | "youtube"
-  | "website";
-
-function getHostname(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./i, "").toLowerCase();
-  } catch {
-    return "";
-  }
-}
-
-function getSocialNetwork(url: string): SocialNetwork {
-  const hostname = getHostname(url);
-
-  if (hostname === "bsky.app" || hostname.endsWith(".bsky.app")) {
-    return "bluesky";
-  }
-
-  if (hostname === "linkedin.com" || hostname.endsWith(".linkedin.com")) {
-    return "linkedin";
-  }
-
-  if (hostname === "github.com" || hostname.endsWith(".github.com")) {
-    return "github";
-  }
-
-  if (hostname === "x.com" || hostname.endsWith(".x.com")) {
-    return "x";
-  }
-
-  if (hostname === "twitter.com" || hostname.endsWith(".twitter.com")) {
-    return "twitter";
-  }
-
-  if (hostname === "instagram.com" || hostname.endsWith(".instagram.com")) {
-    return "instagram";
-  }
-
-  if (hostname === "facebook.com" || hostname.endsWith(".facebook.com")) {
-    return "facebook";
-  }
-
-  if (hostname === "youtube.com" || hostname.endsWith(".youtube.com")) {
-    return "youtube";
-  }
-
-  return "website";
-}
-
-function getSocialLabel(url: string, websiteLabel: string): string {
-  const network = getSocialNetwork(url);
-
-  switch (network) {
-    case "bluesky":
-      return "Bluesky";
-
-    case "facebook":
-      return "Facebook";
-
-    case "github":
-      return "GitHub";
-
-    case "instagram":
-      return "Instagram";
-
-    case "linkedin":
-      return "LinkedIn";
-
-    case "twitter":
-      return "Twitter";
-
-    case "x":
-      return "X";
-
-    case "youtube":
-      return "YouTube";
-
-    default: {
-      const hostname = getHostname(url);
-
-      return hostname || websiteLabel;
-    }
-  }
-}
-
-function getSocialIcon(url: string) {
-  const iconProps = {
-    size: 18,
-    "aria-hidden": true,
-    focusable: false,
-  } as const;
-
-  switch (getSocialNetwork(url)) {
-    case "bluesky":
-      return <FaBluesky {...iconProps} />;
-
-    case "facebook":
-      return <FaFacebookF {...iconProps} />;
-
-    case "github":
-      return <FaGithub {...iconProps} />;
-
-    case "instagram":
-      return <FaInstagram {...iconProps} />;
-
-    case "linkedin":
-      return <FaLinkedinIn {...iconProps} />;
-
-    case "twitter":
-      return <FaTwitter {...iconProps} />;
-
-    case "x":
-      return <FaXTwitter {...iconProps} />;
-
-    case "youtube":
-      return <FaYoutube {...iconProps} />;
-
-    default:
-      return <FaGlobe {...iconProps} />;
-  }
-}
-
-function buildSocialCtas(
-  author: CmsAuthor,
-  websiteLabel: string,
-): NonNullable<ContentBlockProps["ctas"]> {
-  const urls = Array.from(
-    new Set(
-      [author.profileUrl, ...(author.sameAs ?? [])].filter(
-        (url): url is string => Boolean(url),
-      ),
-    ),
-  );
-
-  return urls.map((url) => ({
-    as: "a" as const,
-    href: url,
-    label: getSocialLabel(url, websiteLabel),
-    variant: "link" as const,
-    size: "sm" as const,
-    icon: getSocialIcon(url),
-    iconAlignment: "left" as const,
-    target: "_blank",
-    rel: "noopener noreferrer",
-  }));
-}
-
 function formatAuthorMessage(
   template: string,
   values: Record<string, string>,
@@ -303,12 +129,19 @@ function mapArticle(
   };
 }
 
+/** Server-render the profile and map article data before passing it to Mino. */
 export function AuthorTemplate({ page, localePrefix }: AuthorTemplateProps) {
   const { author, articles } = page;
 
   const messages = getAppMessages(page.locale).author;
 
-  const socialCtas = buildSocialCtas(author, messages.website);
+  const socialUrls = Array.from(
+    new Set(
+      [author.profileUrl, ...(author.sameAs ?? [])].filter(
+        (url): url is string => Boolean(url),
+      ),
+    ),
+  );
 
   const documents = articles.map((article) =>
     mapArticle(article, author, page.locale, localePrefix),
@@ -456,16 +289,11 @@ export function AuthorTemplate({ page, localePrefix }: AuthorTemplateProps) {
               <p className={styles.jobTitle}>{author.jobTitle}</p>
             ) : null}
 
-            {socialCtas.length > 0 ? (
-              <ButtonGroup
-                alignment="left"
-                stackOnMobile={false}
-                className={styles.socialLinks}
-              >
-                {socialCtas.map((ctaProps, index) => (
-                  <Button key={`author-social-${index}`} {...ctaProps} />
-                ))}
-              </ButtonGroup>
+            {socialUrls.length > 0 ? (
+              <AuthorSocialLinks
+                urls={socialUrls}
+                websiteLabel={messages.website}
+              />
             ) : null}
           </header>
 
@@ -477,34 +305,16 @@ export function AuthorTemplate({ page, localePrefix }: AuthorTemplateProps) {
               maxWidth="full"
             />
           ) : hasBio ? (
-            <RichTextBlock
-              className={styles.bio}
-              content={author.bioRichText ?? author.bio ?? ""}
-              alignment="left"
-              maxWidth="full"
-            />
+            <AuthorLegacyBio content={author.bioRichText ?? author.bio ?? ""} />
           ) : null}
         </div>
       </section>
 
-      <div className={styles.dividerWrap} aria-hidden="true">
-        <Divider className={styles.divider} />
-      </div>
-
-      <DocumentListBlock
-        className={styles.articles}
+      <AuthorArticles
         title={formatAuthorMessage(messages.articlesWrittenBy, {
           name: author.name,
         })}
-        headingProps={{
-          level: 2,
-          size: "2xl",
-        }}
         documents={documents}
-        defaultCardType="article"
-        alignment="left"
-        gridCols={3}
-        totalResults={documents.length}
         emptyStateText={formatAuthorMessage(messages.noPublishedArticles, {
           name: author.name,
         })}

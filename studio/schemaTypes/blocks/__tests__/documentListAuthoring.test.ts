@@ -34,6 +34,14 @@ describe('Document List authoring clarity', () => {
     expect(hidden('itemsPerPage', {enablePagination: true})).toBe(false)
   })
 
+  it('exposes SEO visibility only for Dynamic Document Lists', () => {
+    expect(hidden('respectSeoVisibility', {sourceMode: 'manual'})).toBe(true)
+    expect(hidden('respectSeoVisibility', {sourceMode: 'dynamic'})).toBe(false)
+    expect(fields.find((field) => field.name === 'respectSeoVisibility')).toMatchObject({
+      initialValue: false,
+    })
+  })
+
   it('previews a heading and explicitly identifies manual or dynamic mode', () => {
     const headingTitle = [{_type: 'block', children: [{_type: 'span', text: 'Research Library'}]}]
     const manual = documentListBlockType.preview?.prepare?.({

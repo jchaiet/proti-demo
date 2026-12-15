@@ -389,14 +389,14 @@ test("offline preflight catches incomplete webhook pairs and invalid Poll origin
   });
 });
 
-test("offline preflight flags legacy unused Redis settings without requiring Redis", async () => {
+test("offline preflight ignores retired rate-limit settings", async () => {
   await fixture(async (root) => {
     const issues = await checkEnvironment({
       root,
       target: "web",
       runtimeEnv: { FORM_RATE_LIMIT_SALT: "legacy-value" },
     });
-    assert.equal(by(issues, "Unused rate-limit settings")[0].level, "warn");
+    assert.equal(by(issues, "Unused rate-limit settings").length, 0);
     assert.equal(errs(issues).length, 0);
   });
 });
@@ -409,5 +409,172 @@ test("invalid fixture flag is rejected even if it is not 1", async () => {
       runtimeEnv: { PROTI_VISUAL_FIXTURES: "true" },
     });
     assert.equal(by(issues, "Visual fixtures")[0].level, "error");
+  });
+});
+
+test("blank CSP mode uses selected environment defaults; nonempty invalid modes fail", async () => {
+  await fixture(async (root) => {
+    for (const mode of ["development", "ci"]) {
+      for (const value of [undefined, "", " \t"]) {
+        const issues = await checkEnvironment({
+          root,
+          mode,
+          target: "web",
+          runtimeEnv: {
+            NEXT_SANITY_PROJECT_ID: "abc123",
+            NEXT_SANITY_DATASET: "production",
+            NEXT_SANITY_STUDIO_URL: "http://localhost:3333",
+            PROTI_CSP_MODE: value,
+          },
+        });
+        assert.equal(by(issues, "CSP configuration")[0].level, "pass");
+        assert.match(
+          by(issues, "CSP configuration")[0].detail,
+          mode === "ci" ? /enforce/ : /report-only/,
+        );
+      }
+    }
+    const issues = await checkEnvironment({
+      root,
+      target: "web",
+      runtimeEnv: { PROTI_CSP_MODE: "secret-invalid-mode" },
+    });
+    assert.equal(by(issues, "CSP configuration")[0].level, "error");
+    assert.doesNotMatch(JSON.stringify(issues), /secret-invalid-mode/);
+  });
+});
+
+test("CSP origin preflight shares production builder rules and never prints raw URLs", async () => {
+  await fixture(async (root) => {
+    for (const raw of [
+      "not-json",
+      '{"script-src":["https://private.example/path"]}',
+      '{"default-src":["https://private.example"]}',
+      '{"script-src":["http://localhost:3333"]}',
+      "x".repeat(4097),
+    ]) {
+      const issues = await checkEnvironment({
+        root,
+        target: "web",
+        mode: "ci",
+        runtimeEnv: {
+          NEXT_SANITY_PROJECT_ID: "abc123",
+          NEXT_SANITY_DATASET: "production",
+          NEXT_SANITY_STUDIO_URL: "http://localhost:3333",
+          PROTI_CSP_ALLOWED_ORIGINS: raw,
+        },
+      });
+      assert.equal(by(issues, "CSP configuration")[0].level, "error");
+      assert.doesNotMatch(JSON.stringify(issues), /private\.example|not-json/);
+    }
+    const issues = await checkEnvironment({
+      root,
+      target: "web",
+      runtimeEnv: {
+        PROTI_CSP_ALLOWED_ORIGINS:
+          '{"frame-ancestors":["http://localhost:3333"]}',
+      },
+    });
+    assert.equal(by(issues, "CSP configuration")[0].level, "pass");
+  });
+});
+
+test("Studio public secret names are rejected, public identifiers and labels remain allowed", async () => {
+  await fixture(async (root) => {
+    const issues = await checkEnvironment({
+      root,
+      target: "studio",
+      runtimeEnv: {
+        SANITY_STUDIO_API_TOKEN: "never-print-this",
+        SANITY_STUDIO_FORM_WEBHOOK_SECRET: "never-print-this",
+        SANITY_STUDIO_APP_ID: "app-identifier",
+        SANITY_STUDIO_FORM_WEBHOOK_DESTINATIONS: "contact:Contact Submissions",
+      },
+    });
+    assert.equal(by(issues, "Public secret exposure").length, 2);
+    assert.ok(
+      by(issues, "Public secret exposure").every(
+        (item) => item.level === "error",
+      ),
+    );
+    assert.doesNotMatch(JSON.stringify(issues), /never-print-this/);
+  });
+});
+
+test("write token without visitor signing secret produces actionable nonblocking warning", async () => {
+  await fixture(async (root) => {
+    const issues = await checkEnvironment({
+      root,
+      target: "web",
+      runtimeEnv: { SANITY_API_WRITE_TOKEN: "never-print-this" },
+    });
+    assert.equal(by(issues, "Poll visitor signing")[0].level, "warn");
+    assert.match(
+      by(issues, "Poll visitor signing")[0].detail,
+      /POLL_VISITOR_SECRET is missing/,
+    );
+    assert.equal(errs(issues).length, 0);
+    assert.doesNotMatch(JSON.stringify(issues), /never-print-this/);
+  });
+});
+
+test("production report-only, diagnostic flags and seed placement receive warnings", async () => {
+  await fixture(async (root) => {
+    const issues = await checkEnvironment({
+      root,
+      target: "web",
+      mode: "production",
+      runtimeEnv: {
+        NEXT_SANITY_PROJECT_ID: "abc123",
+        NEXT_SANITY_DATASET: "production",
+        NEXT_SANITY_STUDIO_URL: "https://cms.example",
+        PROTI_CSP_MODE: "report-only",
+        PROTI_CSP_REPORT_LOGGING: "1",
+        SANITY_API_SEED_TOKEN: "never-print-this",
+        PROTI_SEARCH_PERF_DEBUG: "true",
+      },
+    });
+    for (const key of [
+      "CSP mode",
+      "PROTI_CSP_REPORT_LOGGING",
+      "SANITY_API_SEED_TOKEN",
+      "PROTI_SEARCH_PERF_DEBUG",
+    ])
+      assert.equal(by(issues, key)[0].level, "warn");
+    assert.doesNotMatch(JSON.stringify(issues), /never-print-this/);
+  });
+});
+
+test("mock Sanity API overrides are rejected for application preflight", async () => {
+  await fixture(async (root) => {
+    const issues = await checkEnvironment({
+      root,
+      target: "web",
+      runtimeEnv: { PROTI_SANITY_API_BASE_URL: "http://127.0.0.1:4321" },
+    });
+    assert.equal(by(issues, "PROTI_SANITY_API_BASE_URL")[0].level, "error");
+  });
+});
+
+test("Studio webhook configuration rejects accidental server destination JSON or URLs without disclosure", async () => {
+  await fixture(async (root) => {
+    for (const value of [
+      '{"contact":{"url":"https://private.example","secret":"never-print-this"}}',
+      "contact:https://private.example",
+    ]) {
+      const issues = await checkEnvironment({
+        root,
+        target: "studio",
+        runtimeEnv: { SANITY_STUDIO_FORM_WEBHOOK_DESTINATIONS: value },
+      });
+      assert.equal(
+        by(issues, "SANITY_STUDIO_FORM_WEBHOOK_DESTINATIONS")[0].level,
+        "error",
+      );
+      assert.doesNotMatch(
+        JSON.stringify(issues),
+        /never-print-this|private\.example/,
+      );
+    }
   });
 });

@@ -483,6 +483,17 @@ export const documentListBlockType = defineType({
     }),
 
     defineField({
+      name: 'respectSeoVisibility',
+      group: 'searchFilters',
+      title: 'Respect SEO Visibility',
+      type: 'boolean',
+      description:
+        'Enable for dedicated Search results to exclude content hidden from search engines or with a non-canonical public URL. Leave disabled for editorial listings that should include that content.',
+      initialValue: false,
+      hidden: ({parent}) => parent?.sourceMode !== 'dynamic',
+    }),
+
+    defineField({
       name: 'initialStateText',
       group: 'searchFilters',
       title: 'Initial State Text',

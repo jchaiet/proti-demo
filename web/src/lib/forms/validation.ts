@@ -93,6 +93,17 @@ export function hasActiveFileUploads(fields: unknown, depth = 0): boolean {
 const MAX_FIELDS = 100;
 const MAX_STRING_LENGTH = 10_000;
 
+/** Cheap envelope checks before a CMS lookup; hidden answers are still
+ * discarded by the published-form validator, not inspected here. */
+export function hasValidFormFieldsEnvelope(raw: unknown): boolean {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  const names = Object.keys(raw);
+  return (
+    names.length <= MAX_FIELDS &&
+    names.every((name) => name.length > 0 && name.length <= 100)
+  );
+}
+
 /** The ordered field tree is indexed before any visitor-supplied answer is trusted. */
 interface IndexedField {
   field: PublishedFormField;
