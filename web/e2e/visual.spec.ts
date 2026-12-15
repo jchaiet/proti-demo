@@ -1,11 +1,15 @@
 import { expect, test } from "@playwright/test";
 
 import { getE2ERoutes } from "./helpers/routes";
+import { preparePublishedScreenshot } from "./helpers/visual-readiness";
 
 const routes = getE2ERoutes();
 
 for (const route of routes) {
   test(`${route.name} visual baseline`, async ({ page }) => {
+    // Allow a bounded readiness sweep on long CMS-backed pages.
+    test.setTimeout(60_000);
+
     const response = await page.goto(route.path, {
       waitUntil: "load",
     });
@@ -27,9 +31,7 @@ for (const route of routes) {
       "Visual baselines must not include the Next.js development overlay",
     ).toHaveCount(0);
 
-    await page.evaluate(async () => {
-      await document.fonts.ready;
-    });
+    await preparePublishedScreenshot(page);
 
     await expect(page).toHaveScreenshot(`${route.name}.png`, {
       fullPage: true,
