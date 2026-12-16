@@ -27,10 +27,9 @@ async function mapTabsItem(item: CmsTabsItem): Promise<TabItem> {
     item.mediaType === "image"
       ? resolveSanityImage(item.image, { width: 1200 })
       : undefined;
-  const imageSrcSet =
-    item.mediaType === "image"
-      ? resolveSanityImageSrcSet(item.image, SANITY_RESPONSIVE_WIDTHS.standard)
-      : undefined;
+  const imageSrcSet = imageSrc
+    ? resolveSanityImageSrcSet(item.image, SANITY_RESPONSIVE_WIDTHS.standard)
+    : undefined;
 
   const videoSrc = item.mediaType === "video" ? item.videoUrl : undefined;
 
@@ -49,7 +48,9 @@ async function mapTabsItem(item: CmsTabsItem): Promise<TabItem> {
 
     imageSrcSet,
 
-    imageSizes: imageSrc ? "(max-width: 767px) 100vw, 50vw" : undefined,
+    // Keep an explicit estimate until Mino TabItem dimension forwarding
+    // is verified. Fixed images do not need a sizes attribute.
+    imageSizes: imageSrcSet ? "(max-width: 767px) 100vw, 50vw" : undefined,
 
     imageAlt: item.image?.alt ?? "",
 

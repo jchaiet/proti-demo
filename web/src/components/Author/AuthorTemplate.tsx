@@ -1,3 +1,4 @@
+import { mapResponsiveCardProps } from "@/cms/mappers/document-list-responsive-image";
 import { CARD_IMAGE_PRESET_SIZE } from "@/cms/resolvers/image-presets";
 
 import Image from "next/image";
@@ -95,6 +96,8 @@ function mapArticle(
   locale: string,
   localePrefix?: string,
 ): DocumentItem {
+  const cardProps = mapResponsiveCardProps(article);
+
   return {
     id: article._id,
 
@@ -109,6 +112,7 @@ function mapArticle(
     date: formatPublishedDate(article.publishedAt, locale),
 
     thumbnail: article.imageUrl,
+    ...(cardProps ? { cardProps } : {}),
     ...(article.imageUrl
       ? {
           thumbnailWidth: CARD_IMAGE_PRESET_SIZE.width,

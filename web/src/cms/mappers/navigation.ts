@@ -32,7 +32,12 @@ import type {
 import { mapCtas } from "@/cms/mappers/cta";
 
 import { resolveIcon } from "@/cms/resolvers/icon";
-import { resolveSanityImage } from "@/cms/resolvers/image";
+import { SANITY_RESPONSIVE_WIDTHS } from "@/cms/resolvers/image-widths";
+import { LAZY_CARD_IMAGE_SIZES } from "./document-list-responsive-image";
+import {
+  resolveSanityImage,
+  resolveSanityImageSrcSet,
+} from "@/cms/resolvers/image";
 import { resolveLink } from "@/cms/resolvers/link";
 
 export interface MappedNavigationLogo {
@@ -159,12 +164,37 @@ async function mapSubItem(
 }
 
 /** Render a Sanity image as a React node accepted by Mino's illustration slot. */
-function mapMegaIllustration(image?: CmsImage): ReactNode {
+function mapMegaIllustration(
+  image: CmsImage | undefined,
+  visualEditing: boolean,
+): ReactNode {
   const src = resolveSanityImage(image, {
     width: 640,
     height: 360,
     quality: 85,
   });
+
+  if (src && !visualEditing && image?.asset?._ref) {
+    const srcSet = resolveSanityImageSrcSet(
+      image,
+      SANITY_RESPONSIVE_WIDTHS.standard,
+      { aspectRatio: 640 / 360 },
+    );
+    if (srcSet) {
+      // Next Image with unoptimized=true does not forward a custom srcSet.
+      // Keep Sanity as the sole image optimizer and preserve lazy loading.
+      return createElement("img", {
+        src,
+        srcSet,
+        sizes: LAZY_CARD_IMAGE_SIZES,
+        alt: image.alt ?? "",
+        width: 640,
+        height: 360,
+        loading: "lazy",
+        decoding: "async",
+      });
+    }
+  }
 
   return src
     ? createElement(Image, {
@@ -187,6 +217,7 @@ async function mapMegaSubItems(
 
 async function mapMegaTile(
   tile: CmsNavigationMegaTile,
+  visualEditing: boolean,
 ): Promise<NavMegaTile | null> {
   const link = tile.link ? await resolveLink(tile.link) : undefined;
   if (!link) return null;
@@ -198,19 +229,20 @@ async function mapMegaTile(
     rel: link.rel,
     tone: tile.tone,
     span: tile.span,
-    illustration: mapMegaIllustration(tile.illustration),
+    illustration: mapMegaIllustration(tile.illustration, visualEditing),
   };
 }
 
 async function mapMegaContentItem(
   item: CmsNavigationMegaContentItem,
+  visualEditing: boolean,
 ): Promise<NavMegaContentItem | null> {
   if (item._type === "navigationSubItem") {
     const mapped = await mapSubItem(item);
     return mapped ? { ...mapped, type: "link", span: item.span } : null;
   }
   if (item._type === "navigationMegaTile") {
-    const mapped = await mapMegaTile(item);
+    const mapped = await mapMegaTile(item, visualEditing);
     return mapped ? { ...mapped, type: "tile" } : null;
   }
   const link = item.link ? await resolveLink(item.link) : undefined;
@@ -222,7 +254,7 @@ async function mapMegaContentItem(
     href: link.href,
     target: link.target,
     rel: link.rel,
-    image: mapMegaIllustration(item.image),
+    image: mapMegaIllustration(item.image, visualEditing),
     ctaLabel: item.ctaLabel,
     tone: item.tone,
     span: item.span,
@@ -232,6 +264,7 @@ async function mapMegaContentItem(
 
 async function mapMegaSection(
   section: CmsNavigationMegaSection,
+  visualEditing: boolean,
 ): Promise<NavMegaSection | null> {
   switch (section._type) {
     case "navigationMegaLinksSection": {
@@ -243,7 +276,9 @@ async function mapMegaSection(
 
     case "navigationMegaTilesSection": {
       const items = (
-        await Promise.all((section.items ?? []).map(mapMegaTile))
+        await Promise.all(
+          (section.items ?? []).map((tile) => mapMegaTile(tile, visualEditing)),
+        )
       ).filter((tile): tile is NavMegaTile => tile !== null);
 
       return items.length > 0
@@ -259,7 +294,11 @@ async function mapMegaSection(
 
     case "navigationMegaContentSection": {
       const items = (
-        await Promise.all((section.items ?? []).map(mapMegaContentItem))
+        await Promise.all(
+          (section.items ?? []).map((item) =>
+            mapMegaContentItem(item, visualEditing),
+          ),
+        )
       ).filter((item): item is NavMegaContentItem => item !== null);
       return items.length > 0
         ? {
@@ -303,18 +342,23 @@ async function mapMegaSection(
         href: link?.href,
         target: link?.target,
         rel: link?.rel,
-        illustration: mapMegaIllustration(section.illustration),
+        illustration: mapMegaIllustration(section.illustration, visualEditing),
       };
     }
   }
 }
 
 async function mapMegaMenu(
-  menu?: CmsNavigationMegaMenu,
+  menu: CmsNavigationMegaMenu | undefined,
+  visualEditing: boolean,
 ): Promise<NavMegaMenu | null> {
   if (!menu) return null;
   const sections = (
-    await Promise.all((menu.sections ?? []).map(mapMegaSection))
+    await Promise.all(
+      (menu.sections ?? []).map((section) =>
+        mapMegaSection(section, visualEditing),
+      ),
+    )
   ).filter((section): section is NavMegaSection => section !== null);
 
   return sections.length > 0 ? { columns: menu.columns, sections } : null;
@@ -322,11 +366,12 @@ async function mapMegaMenu(
 
 async function mapNavigationItem(
   item: CmsNavigationItem,
+  visualEditing: boolean,
 ): Promise<NavItem | null> {
   // Explicitly authored Mega Menus take precedence; preserve the legacy
   // inference behavior for documents created before the Navigation Type field.
   if (item.mode === "mega" || (!item.mode && item.megaMenu)) {
-    const megaMenu = await mapMegaMenu(item.megaMenu);
+    const megaMenu = await mapMegaMenu(item.megaMenu, visualEditing);
     return megaMenu ? { label: item.label, badge: item.badge, megaMenu } : null;
   }
 
@@ -413,13 +458,18 @@ async function mapSocialLink(
 
 export async function mapNavigationHeader(
   header: CmsNavigationHeader | undefined,
+  visualEditing = false,
 ): Promise<MappedNavigationHeader | null> {
   if (!header) {
     return null;
   }
 
   const items = (
-    await Promise.all((header.items ?? []).map(mapNavigationItem))
+    await Promise.all(
+      (header.items ?? []).map((item) =>
+        mapNavigationItem(item, visualEditing),
+      ),
+    )
   ).filter((item): item is NavItem => item !== null);
 
   const utilityActions = await mapCtas(header.utilityActions);

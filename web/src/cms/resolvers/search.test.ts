@@ -1177,3 +1177,92 @@ it("preserves the fallback if no responsive candidates are available", async () 
   });
   expect(response.results[0]).not.toHaveProperty("imageSrcSet");
 });
+
+it("keeps snippets and ranking query-specific when the source is reused", async () => {
+  const longBody = `Alpha ${"neutral content ".repeat(25)}Omega`;
+  documents = [
+    {
+      ...publishedPage,
+      _id: "page-alpha",
+      title: "Alpha",
+      slug: "alpha",
+      sections: [{ _type: "contentBlock", body: longBody }],
+    },
+    {
+      ...publishedPage,
+      _id: "page-omega",
+      title: "Omega",
+      slug: "omega",
+      sections: [{ _type: "contentBlock", body: longBody }],
+    },
+  ];
+  const original = structuredClone(documents);
+  const alpha = await searchContent({ ...perspectiveOptions, query: "alpha" });
+  const omega = await searchContent({ ...perspectiveOptions, query: "omega" });
+  expect(alpha.results.map(({ id }) => id)).toEqual([
+    "page-alpha",
+    "page-omega",
+  ]);
+  expect(omega.results.map(({ id }) => id)).toEqual([
+    "page-omega",
+    "page-alpha",
+  ]);
+  const alphaSnippet = alpha.results[0].description;
+  const omegaSnippet = omega.results[1].description;
+  expect(alphaSnippet).toContain("Alpha");
+  expect(alphaSnippet).not.toContain("Omega");
+  expect(omegaSnippet).toContain("Omega");
+  expect(omegaSnippet).not.toContain("Alpha");
+  expect(documents).toEqual(original);
+});
+
+it("prepares the current visibility policy for each Search or editorial request", async () => {
+  documents = [
+    { ...publishedPage, _id: "page-public" },
+    {
+      ...publishedPage,
+      _id: "page-noindex",
+      slug: "noindex",
+      seo: { indexing: "noindex" },
+    },
+    {
+      ...publishedPage,
+      _id: "page-canonical",
+      slug: "canonical",
+      seo: { canonicalUrl: "https://example.com/other" },
+    },
+  ];
+  const publicResults = await searchContent(perspectiveOptions);
+  const editorialResults = await searchContent({
+    ...perspectiveOptions,
+    query: "",
+    includeAllOnEmptyQuery: true,
+    respectSeoVisibility: false,
+  });
+  const publicAgain = await searchContent(perspectiveOptions);
+  expect(publicResults.results.map(({ id }) => id)).toEqual(["page-public"]);
+  expect(editorialResults.results.map(({ id }) => id)).toEqual([
+    "page-public",
+    "page-noindex",
+    "page-canonical",
+  ]);
+  expect(publicAgain).toEqual(publicResults);
+});
+
+it("does not prepare images for documents that fail query matching", async () => {
+  documents = [
+    responsiveSearchDocuments()[0],
+    { ...responsiveSearchDocuments()[1], title: "Unrelated" },
+  ];
+  const response = await searchContent({
+    ...perspectiveOptions,
+    includeResponsiveImages: true,
+  });
+  expect(response.results.map(({ id }) => id)).toEqual(["page-a"]);
+  expect(mocks.resolveSanityImagePreset).toHaveBeenCalledTimes(1);
+  expect(mocks.resolveSanityImagePreset).toHaveBeenCalledWith(
+    responsiveImage,
+    "card",
+  );
+  expect(mocks.resolveSanityImageSrcSet).toHaveBeenCalledTimes(1);
+});

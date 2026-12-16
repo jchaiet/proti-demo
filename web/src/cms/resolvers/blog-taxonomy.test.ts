@@ -18,6 +18,7 @@ vi.mock("@/sanity/fetch", () => ({
 }));
 
 vi.mock("@/cms/resolvers/image", () => ({
+  resolveSanityImageSrcSet: vi.fn(),
   resolveSanityImagePreset: vi.fn(() => undefined),
 }));
 
@@ -126,3 +127,45 @@ describe("getBlogTaxonomyPage", () => {
     expect(sanityFetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each([false, true])(
+  "includes responsive blog thumbnails only outside preview (%s)",
+  async (visualEditing) => {
+    const { resolveSanityImagePreset, resolveSanityImageSrcSet } =
+      await import("@/cms/resolvers/image");
+    const imageUrl = "https://example.test/card-960.webp";
+    const imageSrcSet = "https://example.test/card-320.webp 320w";
+    const image = {
+      asset: { _ref: "image-cover-1300x867-webp" },
+      alt: "Cover",
+    };
+    vi.mocked(resolveSanityImagePreset).mockReturnValue(imageUrl);
+    vi.mocked(resolveSanityImageSrcSet).mockClear();
+    vi.mocked(resolveSanityImageSrcSet).mockReturnValue(imageSrcSet);
+    try {
+      sanityFetchMock
+        .mockResolvedValueOnce([
+          { _id: "taxonomy-topics", title: "Topics", slug: "topics" },
+        ])
+        .mockResolvedValueOnce([
+          { _id: "blog", title: "Blog", slug: "blog", image },
+        ]);
+      const page = await getBlogTaxonomyPage({
+        siteId: "site-a",
+        locale: "en-us",
+        segments: ["topics"],
+        visualEditing,
+      });
+      expect(page?.blogs[0]).toMatchObject({ imageUrl, imageAlt: "Cover" });
+      expect(page?.blogs[0].imageSrcSet).toBe(
+        visualEditing ? undefined : imageSrcSet,
+      );
+      expect(resolveSanityImageSrcSet).toHaveBeenCalledTimes(
+        visualEditing ? 0 : 1,
+      );
+    } finally {
+      vi.mocked(resolveSanityImagePreset).mockReturnValue(undefined);
+      vi.mocked(resolveSanityImageSrcSet).mockReset();
+    }
+  },
+);

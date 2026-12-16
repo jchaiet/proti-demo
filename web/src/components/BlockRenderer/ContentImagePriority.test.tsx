@@ -63,6 +63,8 @@ describe("Content image LCP priority", () => {
     expect(items[0].props.children.props.imageFetchPriority).toBe("high");
     expect(items[1].props.children.props.imageLoading).toBe("lazy");
     expect(items[1].props.children.props.imageFetchPriority).toBe("auto");
+    expect(mocks.mapContentBlock).toHaveBeenCalledWith(blocks[0], "eager");
+    expect(mocks.mapContentBlock).toHaveBeenCalledWith(blocks[1], "lazy");
   });
 
   it("does not prioritize Content after a Blog hero", async () => {
@@ -76,6 +78,7 @@ describe("Content image LCP priority", () => {
     expect(tree.props.children[0].props.children.props.imageFetchPriority).toBe(
       "auto",
     );
+    expect(mocks.mapContentBlock).toHaveBeenCalledWith(blocks[0], "lazy");
   });
 });
 

@@ -24,6 +24,8 @@ import {
 
 import { SANITY_RESPONSIVE_WIDTHS } from "@/cms/resolvers/image-widths";
 
+import { getLazyImageSizes } from "../responsive-image-sizes";
+
 import { resolveLink } from "@/cms/resolvers/link";
 
 async function mapCarouselItem(
@@ -40,6 +42,11 @@ async function mapCarouselItem(
       const imageDimensions = resolveSanityImageDimensions(item.image);
       const resolvedLink = item.link ? await resolveLink(item.link) : undefined;
 
+      const imageSrcSet = resolveSanityImageSrcSet(
+        item.image,
+        SANITY_RESPONSIVE_WIDTHS.standard,
+      );
+
       return {
         id: item._key,
 
@@ -47,12 +54,9 @@ async function mapCarouselItem(
 
         imageSrc,
 
-        imageSrcSet: resolveSanityImageSrcSet(
-          item.image,
-          SANITY_RESPONSIVE_WIDTHS.standard,
-        ),
+        imageSrcSet,
 
-        imageSizes: "(max-width: 767px) 90vw, (max-width: 1100px) 50vw, 33vw",
+        imageSizes: getLazyImageSizes(imageSrcSet, imageDimensions),
 
         imageWidth: imageDimensions?.width,
         imageHeight: imageDimensions?.height,

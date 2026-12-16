@@ -17,6 +17,7 @@ vi.mock("@/sanity/queries/documentList", () => ({
 }));
 
 vi.mock("@/cms/resolvers/image", () => ({
+  resolveSanityImageSrcSet: vi.fn(),
   resolveSanityImagePreset: mocks.resolveSanityImagePreset,
 }));
 
@@ -649,3 +650,70 @@ it("rejects cyclic Page parents without hanging", async () => {
   expect(result).toEqual([]);
   expect(mocks.fetch).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  { includeResponsiveImages: true, visualEditing: false, enabled: true },
+  { includeResponsiveImages: true, visualEditing: true, enabled: false },
+  { includeResponsiveImages: false, visualEditing: false, enabled: false },
+])(
+  "resolves responsive candidates only for opted-in published listings: %j",
+  async ({ includeResponsiveImages, visualEditing, enabled }) => {
+    const { resolveSanityImageSrcSet } = await import("@/cms/resolvers/image");
+    const srcSet = "https://example.test/card-320.webp 320w";
+    vi.mocked(resolveSanityImageSrcSet).mockClear();
+    vi.mocked(resolveSanityImageSrcSet).mockReturnValue(srcSet);
+    const image = {
+      asset: { _ref: "image-cover-1300x867-webp" },
+      alt: "Cover",
+      crop: { left: 0.1, right: 0, top: 0, bottom: 0 },
+    };
+    mocks.fetch.mockResolvedValue([
+      {
+        _id: "blog",
+        _type: "blog",
+        title: "Blog",
+        slug: "blog",
+        thumbnailImage: image,
+      },
+      {
+        _id: "resource",
+        _type: "resource",
+        title: "Resource",
+        slug: "resource",
+        thumbnailImage: image,
+      },
+      { _id: "none", _type: "blog", title: "No image", slug: "none" },
+    ]);
+    const result = await resolveDynamicDocumentList({
+      siteId: "site-proti",
+      locale: "en-us",
+      contentTypes: ["blog", "resource"],
+      sort: "newest",
+      limit: 10,
+      includeResponsiveImages,
+      visualEditing,
+    });
+    expect(result).toHaveLength(3);
+    for (const doc of result.slice(0, 2)) {
+      expect(doc).toMatchObject({
+        thumbnail: "resolved-card.jpg",
+        thumbnailWidth: 960,
+        thumbnailHeight: 540,
+        thumbnailAlt: "Cover",
+      });
+      expect(doc.cardProps).toEqual(
+        enabled
+          ? { imageSrcSet: srcSet, imageSizes: "auto, 100vw" }
+          : undefined,
+      );
+    }
+    expect(result[2].cardProps).toBeUndefined();
+    expect(resolveSanityImageSrcSet).toHaveBeenCalledTimes(enabled ? 2 : 0);
+    if (enabled)
+      expect(resolveSanityImageSrcSet).toHaveBeenCalledWith(
+        image,
+        [320, 480, 640, 768, 960, 1200],
+        { aspectRatio: 16 / 9 },
+      );
+  },
+);

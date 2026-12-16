@@ -26,6 +26,7 @@ vi.mock("@/cms/resolvers/icon", () => ({
   ),
 }));
 vi.mock("@/cms/resolvers/image", () => ({
+  resolveSanityImageSrcSet: vi.fn(),
   resolveSanityImage: vi.fn(() => undefined),
 }));
 vi.mock("@/cms/mappers/cta", () => ({ mapCtas: vi.fn(async () => []) }));
@@ -455,3 +456,85 @@ describe("Navigation new-tab CMS mapping", () => {
     }
   });
 });
+
+it.each([false, true])(
+  "preserves navigation card image delivery and preview fallback (preview=%s)",
+  async (visualEditing) => {
+    const { resolveSanityImage, resolveSanityImageSrcSet } =
+      await import("@/cms/resolvers/image");
+    const { isValidElement } = await import("react");
+    const src = "https://example.test/card.webp?w=640&h=360";
+    const srcSet = "https://example.test/card.webp?w=320&h=180 320w";
+    const image = {
+      asset: { _ref: "image-cover-1300x867-webp" },
+      alt: "Navigation cover",
+    };
+    vi.mocked(resolveSanityImage).mockReturnValue(src);
+    vi.mocked(resolveSanityImageSrcSet).mockClear();
+    vi.mocked(resolveSanityImageSrcSet).mockReturnValue(srcSet);
+    try {
+      const result = await mapNavigationHeader(
+        header([
+          {
+            _key: "mega",
+            label: "Explore",
+            mode: "mega",
+            megaMenu: {
+              sections: [
+                {
+                  _key: "mixed",
+                  _type: "navigationMegaContentSection",
+                  items: [
+                    {
+                      _key: "card",
+                      _type: "navigationMegaCard",
+                      title: "Cover",
+                      image,
+                      link: link("/cover"),
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ]),
+        visualEditing,
+      );
+      const section = result?.items[0].megaMenu?.sections[0];
+      expect(section?.type).toBe("content");
+      if (section?.type !== "content")
+        throw new Error("Expected content section");
+      const card = section.items[0];
+      if (card.type !== "card") throw new Error("Expected card");
+      const node = card.image;
+      if (!isValidElement<Record<string, unknown>>(node))
+        throw new Error("Expected image element");
+      expect(node.props).toMatchObject({
+        src,
+        alt: "Navigation cover",
+        width: 640,
+        height: 360,
+      });
+      if (visualEditing) {
+        expect(node.props.srcSet).toBeUndefined();
+        expect(resolveSanityImageSrcSet).not.toHaveBeenCalled();
+      } else {
+        expect(node.type).toBe("img");
+        expect(node.props).toMatchObject({
+          srcSet,
+          sizes: "auto, 100vw",
+          loading: "lazy",
+          decoding: "async",
+        });
+        expect(resolveSanityImageSrcSet).toHaveBeenCalledWith(
+          image,
+          [320, 480, 640, 768, 960, 1200],
+          { aspectRatio: 16 / 9 },
+        );
+      }
+    } finally {
+      vi.mocked(resolveSanityImage).mockReturnValue(undefined);
+      vi.mocked(resolveSanityImageSrcSet).mockReset();
+    }
+  },
+);

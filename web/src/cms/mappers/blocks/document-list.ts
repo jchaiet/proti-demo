@@ -21,7 +21,7 @@ import {
 } from "@/cms/mappers/cards";
 
 import { mapSectionHeading } from "@/cms/mappers/section-heading";
-import { mapSearchResponsiveCardProps } from "@/cms/mappers/document-list-responsive-image";
+import { mapResponsiveCardProps } from "@/cms/mappers/document-list-responsive-image";
 
 import { resolveDynamicDocumentList } from "@/cms/resolvers/document-list";
 import { searchContent } from "@/cms/resolvers/search";
@@ -100,6 +100,7 @@ function isListingSort(value: SearchSort): value is CmsDocumentListDynamicSort {
 
 async function mapManualDocumentListItem(
   item: CmsDocumentListItem,
+  includeResponsiveImages: boolean,
 ): Promise<DocumentItem | null> {
   switch (item._type) {
     case "articleCard": {
@@ -108,6 +109,10 @@ async function mapManualDocumentListItem(
       if (!article) {
         return null;
       }
+
+      const cardProps = includeResponsiveImages
+        ? mapResponsiveCardProps(article)
+        : undefined;
 
       return {
         id: item._key,
@@ -127,6 +132,7 @@ async function mapManualDocumentListItem(
         tags: article.category ? [article.category] : [],
 
         thumbnail: article.imageUrl,
+        ...(cardProps ? { cardProps } : {}),
         ...(article.imageUrl && article.imageWidth && article.imageHeight
           ? {
               thumbnailWidth: article.imageWidth,
@@ -156,6 +162,10 @@ async function mapManualDocumentListItem(
         return null;
       }
 
+      const cardProps = includeResponsiveImages
+        ? mapResponsiveCardProps(resource)
+        : undefined;
+
       return {
         id: item._key,
 
@@ -170,6 +180,7 @@ async function mapManualDocumentListItem(
         url: resource.href ?? "",
 
         thumbnail: resource.imageUrl,
+        ...(cardProps ? { cardProps } : {}),
         ...(resource.imageUrl && resource.imageWidth && resource.imageHeight
           ? {
               thumbnailWidth: resource.imageWidth,
@@ -243,12 +254,17 @@ async function mapManualDocumentListItem(
 
 async function mapManualDocumentListItems(
   items: CmsDocumentListItem[] | undefined,
+  includeResponsiveImages: boolean,
 ): Promise<DocumentItem[]> {
   if (!items?.length) {
     return [];
   }
 
-  const mapped = await Promise.all(items.map(mapManualDocumentListItem));
+  const mapped = await Promise.all(
+    items.map((item) =>
+      mapManualDocumentListItem(item, includeResponsiveImages),
+    ),
+  );
 
   return mapped.filter((item): item is DocumentItem => item !== null);
 }
@@ -750,7 +766,7 @@ function mapSearchResult(
 ): DocumentItem {
   const isResource = result.type === "resource";
   const responsiveCardProps = includeResponsiveImages
-    ? mapSearchResponsiveCardProps(result)
+    ? mapResponsiveCardProps(result)
     : undefined;
 
   return {
@@ -1000,9 +1016,9 @@ async function resolveServerDocumentList({
 
     const usesLegacyTaxonomy = Boolean(legacyTaxonomyGroup);
 
-    // This batch changes active visitor searches only. Browsing lists, manual
-    // cards, preview, and the public Search API keep their existing contracts.
-    const includeResponsiveImages = Boolean(query) && !context.visualEditing;
+    // Published browsing lists use the same post-pagination candidates as Search.
+    // The public API and visual editing retain their existing contracts.
+    const includeResponsiveImages = !context.visualEditing;
 
     const response = await searchContent({
       // Editorial lists preserve authenticated Draft Mode, unlike public Search.
@@ -1070,6 +1086,7 @@ async function resolveServerDocumentList({
     sort: listingSort,
     limit: dynamicLimit,
     visualEditing: context.visualEditing,
+    includeResponsiveImages: !context.visualEditing,
   });
 
   const filteredDocuments = filterDocuments(listingDocuments, filterValues);
@@ -1162,7 +1179,10 @@ export async function mapDocumentListBlock(
     documents = resolved.documents;
     serverState = resolved.state;
   } else {
-    documents = await mapManualDocumentListItems(block.documents);
+    documents = await mapManualDocumentListItems(
+      block.documents,
+      !context.visualEditing,
+    );
   }
 
   return {

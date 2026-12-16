@@ -3,6 +3,7 @@ import { cache } from "react";
 import type { CmsImage } from "@/cms/types";
 
 import { resolveSanityImagePreset } from "@/cms/resolvers/image";
+import { resolveCardImageSrcSet } from "./card-image";
 
 import { buildLocaleLinks } from "@/lib/routing/public-url";
 
@@ -42,6 +43,8 @@ export interface BlogTaxonomyListItem {
   publishedAt?: string;
 
   imageUrl?: string;
+
+  imageSrcSet?: string;
 
   imageAlt?: string;
 
@@ -87,7 +90,7 @@ type TaxonomyDocumentRecord = Omit<BlogTaxonomyDocument, "path">;
 
 type BlogTaxonomyListRecord = Omit<
   BlogTaxonomyListItem,
-  "imageUrl" | "imageAlt"
+  "imageUrl" | "imageAlt" | "imageSrcSet"
 > & {
   image?: CmsImage;
 };
@@ -295,13 +298,16 @@ async function getBlogsByTaxonomyId({
     { visualEditing },
   );
 
-  return records.map(({ image, ...blog }) => ({
-    ...blog,
-
-    imageUrl: resolveSanityImagePreset(image, "card"),
-
-    imageAlt: image?.alt ?? "",
-  }));
+  return records.map(({ image, ...blog }) => {
+    const imageUrl = resolveSanityImagePreset(image, "card");
+    const imageSrcSet = resolveCardImageSrcSet(image, imageUrl, visualEditing);
+    return {
+      ...blog,
+      imageUrl,
+      ...(imageSrcSet ? { imageSrcSet } : {}),
+      imageAlt: image?.alt ?? "",
+    };
+  });
 }
 
 const getBlogTaxonomyPageCached = cache(

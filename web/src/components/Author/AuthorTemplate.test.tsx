@@ -276,3 +276,27 @@ describe("AuthorTemplate rendering boundaries", () => {
     });
   });
 });
+
+it("forwards responsive article thumbnails without changing the localized profile link", () => {
+  const page = buildPage("es-us");
+  const imageSrcSet = "https://example.test/article-320.webp 320w";
+  page.articles[0] = {
+    ...page.articles[0],
+    imageUrl: "https://example.test/article-960.webp",
+    imageSrcSet,
+    imageAlt: "Article cover",
+  };
+  render(<AuthorTemplate page={page} localePrefix="/es-us" />);
+  expect(mocks.documentListProps).toMatchObject({
+    documents: [
+      {
+        url: "/es-us/blog/nutrition-basics",
+        thumbnail: page.articles[0].imageUrl,
+        thumbnailAlt: "Article cover",
+        thumbnailWidth: 960,
+        thumbnailHeight: 540,
+        cardProps: { imageSrcSet, imageSizes: "auto, 100vw" },
+      },
+    ],
+  });
+});

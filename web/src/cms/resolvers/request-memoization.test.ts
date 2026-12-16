@@ -190,3 +190,45 @@ describe("render-local resolver memoization", () => {
     expect(mocks.fetch).toHaveBeenCalledTimes(15);
   });
 });
+
+it.each([false, true])(
+  "maps responsive Author article thumbnails outside preview (%s)",
+  async (visualEditing) => {
+    const { resolveSanityImagePreset, resolveSanityImageSrcSet } =
+      await import("@/cms/resolvers/image");
+    const imageUrl = "https://example.test/article-960.webp";
+    const imageSrcSet = "https://example.test/article-320.webp 320w";
+    const image = {
+      asset: { _ref: "image-cover-1300x867-webp" },
+      alt: "Cover",
+    };
+    vi.mocked(resolveSanityImagePreset).mockImplementation((source) =>
+      source ? imageUrl : undefined,
+    );
+    vi.mocked(resolveSanityImageSrcSet).mockClear();
+    vi.mocked(resolveSanityImageSrcSet).mockReturnValue(imageSrcSet);
+    try {
+      mocks.fetch
+        .mockResolvedValueOnce({
+          _id: "author-a",
+          name: "Author",
+          slug: lookup.slug,
+        })
+        .mockResolvedValueOnce([
+          { _id: "blog-a", title: "Blog", slug: "blog", image },
+        ]);
+      const page = await getAuthorPage({ ...lookup, visualEditing });
+      expect(page?.articles[0]).toMatchObject({ imageUrl, imageAlt: "Cover" });
+      expect(page?.articles[0].imageSrcSet).toBe(
+        visualEditing ? undefined : imageSrcSet,
+      );
+      expect(resolveSanityImageSrcSet).toHaveBeenCalledTimes(
+        visualEditing ? 0 : 1,
+      );
+      expect(mocks.fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.mocked(resolveSanityImagePreset).mockReset();
+      vi.mocked(resolveSanityImageSrcSet).mockReset();
+    }
+  },
+);

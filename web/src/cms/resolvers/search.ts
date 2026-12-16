@@ -124,22 +124,28 @@ const SEARCH_CONTENT_TYPES: SearchContentType[] = [
   "resource",
 ];
 
+/** Query-independent data for one eligible document. Never cache a score or
+ * snippet: both depend on the current query. The source is read-only here.
+ */
+interface PreparedSearchDocument {
+  document: RawSearchDocument;
+  title: string;
+  href: string;
+  bodyText: string;
+  normalizedBodyText: string;
+  titleText: string;
+  summaryText: string;
+  authorText: string;
+  taxonomyText: string;
+  searchableText: string;
+  resultTaxonomy: SearchTaxonomyItem[];
+}
+
 interface IndexedDocument {
   result: SearchResult;
   image?: CmsImage;
-
   score: number;
-
-  searchableText: string;
-
-  titleText: string;
-  summaryText: string;
-  bodyText: string;
-  authorText: string;
-  taxonomyText: string;
-
   filterValues: string[];
-
   sortDate?: string;
 }
 
@@ -622,6 +628,230 @@ function sortResults(
   }
 }
 
+/**
+ * Stream query-independent preparation for the current source snapshot and
+ * visibility policy. This phase deliberately has no cross-request storage.
+ * Streaming avoids retaining a second full dataset in this refactor.
+ */
+function* prepareSearchDocuments({
+  documents,
+  site,
+  pagesById,
+  taxonomyById,
+  localePrefix,
+  origin,
+  respectSeoVisibility,
+}: {
+  documents: RawSearchDocument[];
+  site: SearchSiteSettings;
+  pagesById: Map<string, RawSearchDocument>;
+  taxonomyById: Map<string, RawTaxonomy>;
+  localePrefix: string;
+  origin: string | null;
+  respectSeoVisibility: boolean;
+}): Generator<PreparedSearchDocument> {
+  for (const document of documents) {
+    if (
+      !document.title ||
+      (respectSeoVisibility && !isIndexable(document, site))
+    ) {
+      continue;
+    }
+
+    let href: string | null = null;
+
+    if (document._type === "page") {
+      const pagePath = buildPagePath(document, pagesById);
+
+      if (!pagePath) {
+        continue;
+      }
+
+      href = joinPublicPath(localePrefix, pagePath);
+    } else {
+      if (!document.slug) {
+        continue;
+      }
+
+      const routePrefix = CONTENT_ROUTE_PREFIXES[document._type];
+
+      href = joinPublicPath(localePrefix, `/${routePrefix}/${document.slug}`);
+    }
+
+    if (
+      respectSeoVisibility &&
+      !isCanonicalPublicUrl({
+        canonicalUrl: document.seo?.canonicalUrl,
+
+        publicPath: href,
+
+        origin,
+      })
+    ) {
+      continue;
+    }
+
+    const bodyText = extractVisibleText(document.sections);
+
+    const normalizedBodyText = normalizeText(bodyText);
+
+    const titleText = normalizeText(document.title);
+
+    const summaryText = normalizeText(document.summary);
+
+    const authorText = normalizeText(document.author?.name);
+
+    const resultTaxonomy = (document.taxonomy ?? [])
+      .map((item): SearchTaxonomyItem | null => {
+        const path = buildTaxonomyPath(item, taxonomyById);
+
+        if (!path || !item.title) {
+          return null;
+        }
+
+        return {
+          id: cleanId(item._id),
+
+          title: item.title,
+
+          path,
+        };
+      })
+      .filter((item): item is SearchTaxonomyItem => item !== null);
+
+    const taxonomyText = normalizeText(
+      resultTaxonomy.map((item) => item.title).join(" "),
+    );
+
+    const searchableText = normalizeText(
+      [
+        document.title,
+        document.summary,
+        document.author?.name,
+        resultTaxonomy.map((item) => item.title).join(" "),
+        bodyText,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+
+    yield {
+      document,
+      title: document.title,
+      href,
+      bodyText,
+      normalizedBodyText,
+      titleText,
+      summaryText,
+      authorText,
+      taxonomyText,
+      searchableText,
+      resultTaxonomy,
+    };
+  }
+}
+
+/** Match, score and assemble a fresh result for this query only. */
+function matchPreparedSearchDocument(
+  prepared: PreparedSearchDocument,
+  query: string,
+  tokens: string[],
+  includeResponsiveImages: boolean | undefined,
+): IndexedDocument | null {
+  const {
+    document,
+    title,
+    href,
+    bodyText,
+    normalizedBodyText,
+    titleText,
+    summaryText,
+    authorText,
+    taxonomyText,
+    searchableText,
+    resultTaxonomy,
+  } = prepared;
+
+  if (tokens.length > 0 && !matchesQuery(searchableText, tokens)) {
+    return null;
+  }
+
+  const score = buildScore({
+    query,
+    tokens,
+
+    title: titleText,
+
+    summary: summaryText,
+
+    body: normalizedBodyText,
+
+    author: authorText,
+
+    taxonomy: taxonomyText,
+  });
+
+  const description = document.summary?.trim() || getSnippet(bodyText, query);
+
+  const imageUrl = resolveSanityImagePreset(document.image, "card");
+
+  const result: SearchResult = {
+    id: cleanId(document._id),
+
+    type: document._type,
+
+    title,
+
+    description,
+
+    href,
+
+    imageUrl,
+    ...(document.image?.asset?._ref && imageUrl
+      ? {
+          imageWidth: CARD_IMAGE_PRESET_SIZE.width,
+          imageHeight: CARD_IMAGE_PRESET_SIZE.height,
+        }
+      : {}),
+
+    imageAlt: document.image?.alt ?? "",
+
+    date: document.publishedAt ?? document._updatedAt,
+
+    fileType: document.fileType,
+    fileSize: document.fileSize,
+
+    author: document.author
+      ? {
+          id: cleanId(document.author._id),
+
+          name: document.author.name ?? "",
+
+          jobTitle: document.author.jobTitle,
+        }
+      : undefined,
+
+    taxonomy: resultTaxonomy.length > 0 ? resultTaxonomy : undefined,
+  };
+
+  return {
+    result,
+    ...(includeResponsiveImages ? { image: document.image } : {}),
+    score,
+
+    filterValues: [
+      document._type,
+      document.fileType,
+      document.fileSize,
+      ...resultTaxonomy.flatMap((item) => [item.id, item.title, item.path]),
+    ]
+      .map((value) => normalizeText(value))
+      .filter(Boolean),
+
+    sortDate: document.publishedAt ?? document._updatedAt,
+  };
+}
+
 // Preserve render-local memoization, including the perspective and cache
 // eligibility in the key. Eligible callers use the same published source key;
 // uncached request-perspective reads still inherit authenticated Draft Mode.
@@ -851,179 +1081,22 @@ export async function searchContent(
   const indexStart = searchPerfEnabled ? performance.now() : 0;
   const indexed: IndexedDocument[] = [];
 
-  for (const document of documents) {
-    if (
-      !document.title ||
-      (respectSeoVisibility && !isIndexable(document, site))
-    ) {
-      continue;
-    }
-
-    let href: string | null = null;
-
-    if (document._type === "page") {
-      const pagePath = buildPagePath(document, pagesById);
-
-      if (!pagePath) {
-        continue;
-      }
-
-      href = joinPublicPath(localePrefix, pagePath);
-    } else {
-      if (!document.slug) {
-        continue;
-      }
-
-      const routePrefix = CONTENT_ROUTE_PREFIXES[document._type];
-
-      href = joinPublicPath(localePrefix, `/${routePrefix}/${document.slug}`);
-    }
-
-    if (
-      respectSeoVisibility &&
-      !isCanonicalPublicUrl({
-        canonicalUrl: document.seo?.canonicalUrl,
-
-        publicPath: href,
-
-        origin,
-      })
-    ) {
-      continue;
-    }
-
-    const bodyText = extractVisibleText(document.sections);
-
-    const normalizedBodyText = normalizeText(bodyText);
-
-    const titleText = normalizeText(document.title);
-
-    const summaryText = normalizeText(document.summary);
-
-    const authorText = normalizeText(document.author?.name);
-
-    const resultTaxonomy = (document.taxonomy ?? [])
-      .map((item): SearchTaxonomyItem | null => {
-        const path = buildTaxonomyPath(item, taxonomyById);
-
-        if (!path || !item.title) {
-          return null;
-        }
-
-        return {
-          id: cleanId(item._id),
-
-          title: item.title,
-
-          path,
-        };
-      })
-      .filter((item): item is SearchTaxonomyItem => item !== null);
-
-    const taxonomyText = normalizeText(
-      resultTaxonomy.map((item) => item.title).join(" "),
-    );
-
-    const searchableText = normalizeText(
-      [
-        document.title,
-        document.summary,
-        document.author?.name,
-        resultTaxonomy.map((item) => item.title).join(" "),
-        bodyText,
-      ]
-        .filter(Boolean)
-        .join(" "),
-    );
-
-    if (tokens.length > 0 && !matchesQuery(searchableText, tokens)) {
-      continue;
-    }
-
-    const score = buildScore({
+  for (const prepared of prepareSearchDocuments({
+    documents,
+    site,
+    pagesById,
+    taxonomyById,
+    localePrefix,
+    origin,
+    respectSeoVisibility,
+  })) {
+    const matched = matchPreparedSearchDocument(
+      prepared,
       query,
       tokens,
-
-      title: titleText,
-
-      summary: summaryText,
-
-      body: normalizedBodyText,
-
-      author: authorText,
-
-      taxonomy: taxonomyText,
-    });
-
-    const description = document.summary?.trim() || getSnippet(bodyText, query);
-
-    const imageUrl = resolveSanityImagePreset(document.image, "card");
-
-    const result: SearchResult = {
-      id: cleanId(document._id),
-
-      type: document._type,
-
-      title: document.title,
-
-      description,
-
-      href,
-
-      imageUrl,
-      ...(document.image?.asset?._ref && imageUrl
-        ? {
-            imageWidth: CARD_IMAGE_PRESET_SIZE.width,
-            imageHeight: CARD_IMAGE_PRESET_SIZE.height,
-          }
-        : {}),
-
-      imageAlt: document.image?.alt ?? "",
-
-      date: document.publishedAt ?? document._updatedAt,
-
-      fileType: document.fileType,
-      fileSize: document.fileSize,
-
-      author: document.author
-        ? {
-            id: cleanId(document.author._id),
-
-            name: document.author.name ?? "",
-
-            jobTitle: document.author.jobTitle,
-          }
-        : undefined,
-
-      taxonomy: resultTaxonomy.length > 0 ? resultTaxonomy : undefined,
-    };
-
-    indexed.push({
-      result,
-      ...(options.includeResponsiveImages ? { image: document.image } : {}),
-      score,
-
-      searchableText,
-
-      titleText,
-      summaryText,
-
-      bodyText: normalizedBodyText,
-
-      authorText,
-      taxonomyText,
-
-      filterValues: [
-        document._type,
-        document.fileType,
-        document.fileSize,
-        ...resultTaxonomy.flatMap((item) => [item.id, item.title, item.path]),
-      ]
-        .map((value) => normalizeText(value))
-        .filter(Boolean),
-
-      sortDate: document.publishedAt ?? document._updatedAt,
-    });
+      options.includeResponsiveImages,
+    );
+    if (matched) indexed.push(matched);
   }
 
   /*

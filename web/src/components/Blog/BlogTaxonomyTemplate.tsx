@@ -1,3 +1,4 @@
+import { mapResponsiveCardProps } from "@/cms/mappers/document-list-responsive-image";
 import { CARD_IMAGE_PRESET_SIZE } from "@/cms/resolvers/image-presets";
 import type {
   DocumentItem,
@@ -39,6 +40,8 @@ function mapBlogDocument(
   blog: BlogTaxonomyListItem,
   localePrefix?: string,
 ): DocumentItem {
+  const cardProps = mapResponsiveCardProps(blog);
+
   return {
     id: blog._id,
 
@@ -55,6 +58,7 @@ function mapBlogDocument(
     date: blog.publishedAt,
 
     thumbnail: blog.imageUrl,
+    ...(cardProps ? { cardProps } : {}),
     ...(blog.imageUrl
       ? {
           thumbnailWidth: CARD_IMAGE_PRESET_SIZE.width,

@@ -8,6 +8,8 @@ import type {
 } from "@/cms/types";
 
 import { resolveSanityImagePreset } from "@/cms/resolvers/image";
+import { resolveCardImageSrcSet } from "./card-image";
+import { mapResponsiveCardProps } from "@/cms/mappers/document-list-responsive-image";
 import { CARD_IMAGE_PRESET_SIZE } from "@/cms/resolvers/image-presets";
 
 import { sanityFetch } from "@/sanity/fetch";
@@ -54,6 +56,8 @@ export interface ResolveDynamicDocumentListOptions {
   limit: number;
 
   visualEditing?: boolean;
+
+  includeResponsiveImages?: boolean;
 }
 
 function cleanId(id?: string): string {
@@ -225,6 +229,7 @@ function mapDynamicItem(
   item: CmsDynamicDocumentListItem,
   localePrefix: string | undefined,
   pages: Map<string, PagePathNode>,
+  includeResponsiveImages: boolean,
 ): DocumentItem | null {
   if (!item.title) {
     return null;
@@ -237,6 +242,12 @@ function mapDynamicItem(
 
   const isResource = item._type === "resource";
   const thumbnail = resolveSanityImagePreset(item.thumbnailImage, "card");
+  const cardProps = includeResponsiveImages
+    ? mapResponsiveCardProps({
+        imageUrl: thumbnail,
+        imageSrcSet: resolveCardImageSrcSet(item.thumbnailImage, thumbnail),
+      })
+    : undefined;
 
   return {
     id: item._id,
@@ -254,6 +265,7 @@ function mapDynamicItem(
     date: item.date,
 
     thumbnail,
+    ...(cardProps ? { cardProps } : {}),
     ...(item.thumbnailImage?.asset?._ref && thumbnail
       ? {
           thumbnailWidth: CARD_IMAGE_PRESET_SIZE.width,
@@ -285,6 +297,7 @@ export async function resolveDynamicDocumentList(
     sort,
     limit,
     visualEditing = false,
+    includeResponsiveImages = false,
   } = options;
 
   if (!siteId || !locale || !contentTypes.length) {
@@ -321,6 +334,13 @@ export async function resolveDynamicDocumentList(
   const pages = await loadPageAncestors(results, siteId, locale, visualEditing);
 
   return results
-    .map((item) => mapDynamicItem(item, localePrefix, pages))
+    .map((item) =>
+      mapDynamicItem(
+        item,
+        localePrefix,
+        pages,
+        includeResponsiveImages && !visualEditing,
+      ),
+    )
     .filter((item): item is DocumentItem => item !== null);
 }

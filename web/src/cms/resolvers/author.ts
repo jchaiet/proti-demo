@@ -16,6 +16,7 @@ import {
 } from "@/cms/resolvers/portable-text-markdown";
 
 import { resolveSanityImagePreset } from "@/cms/resolvers/image";
+import { resolveCardImageSrcSet } from "./card-image";
 
 import { buildLocaleLinks } from "@/lib/routing/public-url";
 
@@ -59,7 +60,7 @@ type AuthorQueryRecord = Omit<
 
 type AuthorArticleQueryRecord = Omit<
   CmsAuthorArticle,
-  "imageUrl" | "imageAlt"
+  "imageUrl" | "imageAlt" | "imageSrcSet"
 > & {
   image?: CmsImage;
 };
@@ -302,13 +303,20 @@ export async function getAuthorPage({
   );
 
   const articles: CmsAuthorArticle[] = articleRecords.map(
-    ({ image, ...article }) => ({
-      ...article,
-
-      imageUrl: resolveSanityImagePreset(image, "card"),
-
-      imageAlt: image?.alt ?? "",
-    }),
+    ({ image, ...article }) => {
+      const imageUrl = resolveSanityImagePreset(image, "card");
+      const imageSrcSet = resolveCardImageSrcSet(
+        image,
+        imageUrl,
+        visualEditing,
+      );
+      return {
+        ...article,
+        imageUrl,
+        ...(imageSrcSet ? { imageSrcSet } : {}),
+        imageAlt: image?.alt ?? "",
+      };
+    },
   );
 
   return {

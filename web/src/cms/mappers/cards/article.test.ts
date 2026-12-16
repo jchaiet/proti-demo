@@ -51,6 +51,7 @@ describe("mapArticleCard image dimensions", () => {
     expect(resolveSanityImageDimensions).toHaveBeenCalledWith(card.image);
     expect(result.imageWidth).toBe(1300);
     expect(result.imageHeight).toBe(867);
+    expect(result.imageSizes).toBe("auto, 100vw");
     expect(result.imageUrl).toBe("https://example.com/image.webp?w=960");
   });
 
@@ -61,6 +62,7 @@ describe("mapArticleCard image dimensions", () => {
 
     expect(result.imageWidth).toBeUndefined();
     expect(result.imageHeight).toBeUndefined();
+    expect(result.imageSizes).toBe("100vw");
   });
 
   it("does not try to resolve dimensions when there is no image URL", async () => {
@@ -69,6 +71,8 @@ describe("mapArticleCard image dimensions", () => {
     const result = await mapArticleCard(card);
 
     expect(result.imageUrl).toBeUndefined();
+    expect(result.imageSrcSet).toBeUndefined();
+    expect(result.imageSizes).toBeUndefined();
     expect(result.imageWidth).toBeUndefined();
     expect(result.imageHeight).toBeUndefined();
     expect(resolveSanityImageDimensions).not.toHaveBeenCalled();

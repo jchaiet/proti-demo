@@ -8,6 +8,8 @@ import {
   resolveSanityImageSrcSet,
 } from "@/cms/resolvers/image";
 
+import { getLazyImageSizes } from "../responsive-image-sizes";
+
 import { resolveLink } from "@/cms/resolvers/link";
 
 export async function mapFullBleedCard(
@@ -22,15 +24,17 @@ export async function mapFullBleedCard(
   const link = card.link ? await resolveLink(card.link) : undefined;
   const imageDimensions = resolveSanityImageDimensions(card.image);
 
+  const imageSrcSet = resolveSanityImageSrcSet(
+    card.image,
+    [320, 480, 640, 768, 960, 1200, 1600],
+  );
+
   return {
     imageSrc,
 
-    imageSrcSet: resolveSanityImageSrcSet(
-      card.image,
-      [320, 480, 640, 768, 960, 1200, 1600],
-    ),
+    imageSrcSet,
 
-    imageSizes: "(max-width: 767px) 100vw, 60vw",
+    imageSizes: getLazyImageSizes(imageSrcSet, imageDimensions),
 
     imageAlt: card.image?.alt ?? "",
     imageWidth: imageDimensions?.width,

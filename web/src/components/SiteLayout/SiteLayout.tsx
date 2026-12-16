@@ -69,7 +69,7 @@ export async function SiteLayout({
   ]);
 
   const [header, footer] = await Promise.all([
-    mapNavigationHeader(navigation?.header),
+    mapNavigationHeader(navigation?.header, visualEditing),
     mapNavigationFooter(navigation?.footer),
   ]);
 

@@ -2,7 +2,8 @@ import type { DocumentItem } from "mino-ui/blocks/DocumentListBlock";
 import type { ArticleCardProps } from "mino-ui/cards/ArticleCard";
 import type { ResourceCardProps } from "mino-ui/cards/ResourceCard";
 
-import type { SearchResult } from "@/cms/types/search";
+import { LAZY_CARD_IMAGE_SIZES } from "./responsive-image-sizes";
+export { LAZY_CARD_IMAGE_SIZES } from "./responsive-image-sizes";
 
 /**
  * Mino UI 0.0.6 spreads each DocumentItem.cardProps onto its selected card.
@@ -14,9 +15,10 @@ type ResponsiveCardProps = NonNullable<DocumentItem["cardProps"]> &
   Pick<ArticleCardProps, "imageSrcSet" | "imageSizes"> &
   Pick<ResourceCardProps, "imageSrcSet" | "imageSizes">;
 
-export function mapSearchResponsiveCardProps(
-  result: Pick<SearchResult, "imageUrl" | "imageSrcSet">,
-): ResponsiveCardProps | undefined {
+export function mapResponsiveCardProps(result: {
+  imageUrl?: string;
+  imageSrcSet?: string;
+}): ResponsiveCardProps | undefined {
   if (!result.imageUrl || !result.imageSrcSet) return undefined;
 
   return {
@@ -25,6 +27,9 @@ export function mapSearchResponsiveCardProps(
     // sizing uses their actual layout width (including the variable sidebar,
     // auto-fill grid, and authored container). Older browsers fall back to a
     // conservative viewport width rather than an undersized fixed column.
-    imageSizes: "auto, 100vw",
+    imageSizes: LAZY_CARD_IMAGE_SIZES,
   };
 }
+
+// Retain the existing Search bridge export for compatibility.
+export const mapSearchResponsiveCardProps = mapResponsiveCardProps;

@@ -264,6 +264,7 @@ it("keeps an unsearched non-Page Dynamic list on the lightweight resolver", asyn
     sort: "oldest",
     limit: 24,
     visualEditing: undefined,
+    includeResponsiveImages: true,
   });
 
   expect(mocks.searchContent).not.toHaveBeenCalled();
@@ -1226,9 +1227,9 @@ it.each([
 it.each([
   { query: "first", visualEditing: false, enabled: true },
   { query: "first", visualEditing: true, enabled: false },
-  { query: "", visualEditing: false, enabled: false },
+  { query: "", visualEditing: false, enabled: true },
 ])(
-  "passes responsive image props only for active non-preview searches: %j",
+  "passes responsive image props for published Search-backed lists: %j",
   async ({ query, visualEditing, enabled }) => {
     const imageSrcSet =
       "https://cdn.example.com/card-320.jpg 320w, https://cdn.example.com/card-768.jpg 768w";
@@ -1326,5 +1327,48 @@ it.each([
     expect(mapped.props.documents[2].thumbnail).toBe(image.imageUrl);
     expect(mapped.props.documents[3].cardProps).toBeUndefined();
     expect(mapped.serverState?.totalResults).toBe(4);
+  },
+);
+
+it.each([false, true])(
+  "forwards manual card candidates outside preview (preview=%s)",
+  async (visualEditing) => {
+    const imageSrcSet =
+      "https://example.test/card-320.webp 320w, https://example.test/card-768.webp 768w";
+    const card = {
+      title: "Cover",
+      href: "/cover",
+      imageUrl: "https://example.test/card.webp",
+      imageSrcSet,
+      imageWidth: 1300,
+      imageHeight: 867,
+      imageAlt: "Cover image",
+    };
+    mocks.mapArticleCard.mockResolvedValue(card);
+    mocks.mapResourceCard.mockResolvedValue(card);
+    const mapped = await mapDocumentListBlock(
+      asBlock({
+        _key: "manual-list",
+        _type: "documentListBlock",
+        sourceMode: "manual",
+        documents: [
+          { _key: "a", _type: "articleCard" },
+          { _key: "r", _type: "resourceCard" },
+        ],
+      }),
+      { siteId: "site-proti", locale: "en-us", visualEditing },
+    );
+    expect(mapped.props.documents).toHaveLength(2);
+    for (const doc of mapped.props.documents) {
+      expect(doc).toMatchObject({
+        thumbnail: card.imageUrl,
+        thumbnailWidth: 1300,
+        thumbnailHeight: 867,
+        thumbnailAlt: card.imageAlt,
+      });
+      expect(doc.cardProps).toEqual(
+        visualEditing ? undefined : { imageSrcSet, imageSizes: "auto, 100vw" },
+      );
+    }
   },
 );
