@@ -2,7 +2,10 @@ import "server-only";
 
 import { createHmac } from "node:crypto";
 import type { SubmittedValues } from "./validation";
-import type { FormWebhookDestination } from "./destinations";
+import {
+  parseFormWebhookUrl,
+  type FormWebhookDestination,
+} from "./destinations";
 
 export interface FormSubmission {
   formKey: string;
@@ -11,6 +14,8 @@ export interface FormSubmission {
   locale: string;
   fields: SubmittedValues;
   submittedAt: string;
+  /** Optional opaque client attempt identifier, covered by the body HMAC. */
+  submissionId?: string;
 }
 
 export async function forwardFormSubmission(
@@ -23,26 +28,8 @@ export async function forwardFormSubmission(
     return "unavailable";
   }
 
-  let url: URL;
-
-  try {
-    url = new URL(destination.url);
-  } catch {
-    return "unavailable";
-  }
-
-  const isLocalDevelopment =
-    process.env.NODE_ENV !== "production" &&
-    url.protocol === "http:" &&
-    ["localhost", "127.0.0.1"].includes(url.hostname);
-
-  if (url.protocol !== "https:" && !isLocalDevelopment) {
-    return "unavailable";
-  }
-
-  if (url.username || url.password) {
-    return "unavailable";
-  }
+  const url = parseFormWebhookUrl(destination.url);
+  if (!url || !secret.trim()) return "unavailable";
 
   const payload = JSON.stringify(submission);
 

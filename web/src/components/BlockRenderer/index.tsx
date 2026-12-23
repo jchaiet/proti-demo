@@ -93,7 +93,10 @@ export async function BlockRenderer({ blocks, context }: Props) {
             }
 
             case "contentBlock": {
-              const props = await mapContentBlock(block);
+              const props = await mapContentBlock(
+                block,
+                isLeadingBlock ? "eager" : "lazy",
+              );
 
               return (
                 <BlockStyles key={block._key} config={block.styles}>

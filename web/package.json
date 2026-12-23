@@ -1,6 +1,6 @@
 {
   "name": "proti-demo-web",
-  "version": "0.8.1",
+  "version": "0.9.1",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -9,12 +9,14 @@
     "lint": "eslint",
     "test": "vitest",
     "test:run": "vitest run",
-    "test:routing": "vitest run src/lib/routing/locale.test.ts src/cms/resolvers/translation.test.ts src/components/HtmlLanguageSync/HtmlLanguageSync.test.tsx src/components/SiteLayout/HeaderUtilities/HeaderUtilities.test.tsx",
-    "test:search": "vitest run src/cms/search/visible-text.test.ts src/cms/search/params.test.ts src/sanity/queries/search.test.ts src/cms/resolvers/search.test.ts src/components/Search/SearchTemplate.test.tsx src/components/Blog/BlogHero.test.tsx",
-    "test:document-list": "vitest run src/sanity/queries/documentList.test.ts src/cms/mappers/blocks/document-list.test.ts src/cms/resolvers/document-list.test.ts src/components/BlockRenderer/DocumentList.test.tsx src/components/BlockRenderer/DocumentListBlock.integration.test.tsx",
-    "test:seo": "vitest run src/sanity/queries/search-engine.test.ts src/cms/resolvers/seo.test.ts src/cms/resolvers/structured-data.test.ts src/cms/resolvers/structured-data-breadcrumbs.test.ts src/cms/resolvers/search-engine.test.ts src/app/sitemap.test.ts src/app/robots.test.ts \"src/app/[[...path]]/seo-output.integration.test.tsx\"",
-    "test:seo-output": "vitest run \"src/app/[[...path]]/seo-output.integration.test.tsx\"",
-    "test:revalidation": "vitest run src/sanity/fetch.test.ts src/cms/revalidation/route.test.ts src/cms/revalidation/dependencies.test.ts src/app/api/revalidate/route.test.ts",
+    "test:routing": "node scripts/test-groups.mjs routing",
+    "test:search": "node scripts/test-groups.mjs search",
+    "test:document-list": "node scripts/test-groups.mjs document-list",
+    "test:seo": "node scripts/test-groups.mjs seo",
+    "test:seo-output": "node scripts/test-groups.mjs seo-output",
+    "test:revalidation": "node scripts/test-groups.mjs revalidation",
+    "test:security": "node scripts/test-groups.mjs security",
+    "test:api-boundaries": "node scripts/test-groups.mjs api-boundaries",
     "test:e2e": "playwright test",
     "test:e2e:smoke": "playwright test e2e/smoke.spec.ts",
     "test:e2e:visual": "playwright test e2e/visual.spec.ts",
@@ -23,7 +25,9 @@
     "test:e2e:report": "playwright show-report",
     "typecheck": "next typegen && tsc --noEmit",
     "test:performance": "node scripts/performance-baseline.mjs",
-    "test:performance:unit": "node --test scripts/performance-summary.test.mjs scripts/performance-config.test.mjs scripts/performance-runner.test.mjs"
+    "test:performance:unit": "node --test \"scripts/*.test.mjs\"",
+    "test:abuse": "node scripts/test-groups.mjs abuse",
+    "test:cache": "node scripts/test-groups.mjs cache"
   },
   "dependencies": {
     "@portabletext/react": "^8.0.1",

@@ -16,18 +16,10 @@ import {
   type ModalUsageDocument,
 } from '../lib/modalUsage'
 
-const API_VERSION = '2026-08-21'
+import {API_VERSION} from '../lib/apiVersion'
+import {structureId} from './structureId'
 
-type SiteLocale = {
-  code?: string
-  label?: string
-}
-
-type Site = {
-  _id: string
-  name?: string
-  locales?: SiteLocale[]
-}
+import {siteLocaleItems, type Site} from './siteLocaleItems'
 
 type ModalSummary = {
   _id: string
@@ -39,10 +31,6 @@ type ModalSummary = {
 
 function cleanId(id: string): string {
   return canonicalModalDocumentId(id)
-}
-
-function structureId(value: string): string {
-  return value.replace(/[^a-zA-Z0-9_-]/g, '-')
 }
 
 /**
@@ -234,29 +222,9 @@ export function modalSiteList(
         .id('modal-sites')
         .title('Modals')
         .items(
-          sites.map((site) => {
-            const siteId = cleanId(site._id)
-            const locales = (site.locales ?? []).filter(
-              (locale): locale is SiteLocale & {code: string} => Boolean(locale.code),
-            )
-
-            return S.listItem()
-              .id(`modal-site-${structureId(siteId)}`)
-              .title(site.name ?? 'Unnamed Site')
-              .child(
-                S.list()
-                  .id(`modal-locales-${structureId(siteId)}`)
-                  .title(site.name ?? 'Unnamed Site')
-                  .items(
-                    locales.map((locale) =>
-                      S.listItem()
-                        .id(`modal-locale-${structureId(siteId)}-${structureId(locale.code)}`)
-                        .title(locale.label ? `${locale.label} (${locale.code})` : locale.code)
-                        .child(() => localeModals(S, context, siteId, locale.code)),
-                    ),
-                  ),
-              )
-          }),
+          siteLocaleItems(S, sites, 'modal', (item, siteId, locale) =>
+            item.child(() => localeModals(S, context, siteId, locale)),
+          ),
         ),
     )
 }

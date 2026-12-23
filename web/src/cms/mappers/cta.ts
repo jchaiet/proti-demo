@@ -5,9 +5,7 @@ import type { CmsCta } from "@/cms/types";
 import { resolveIcon } from "@/cms/resolvers/icon";
 import { resolveLink } from "@/cms/resolvers/link";
 
-function cleanId(id?: string): string {
-  return id?.replace(/^drafts\./, "") ?? "";
-}
+import { cleanId } from "@/sanity/ids";
 
 function commonButtonProps(
   cta: CmsCta,

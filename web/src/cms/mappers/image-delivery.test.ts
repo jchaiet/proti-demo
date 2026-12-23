@@ -33,7 +33,7 @@ const mocks = vi.hoisted(() => ({
     },
   ),
   resolveSanityImageSrcSet: vi.fn(
-    () => "https://cdn.example.test/image?w=480 480w",
+    (): string | undefined => "https://cdn.example.test/image?w=480 480w",
   ),
   resolveLink: vi.fn(async () => undefined),
   mapCtaGroup: vi.fn(async () => ({ ctas: [], ctaGroupProps: undefined })),
@@ -85,6 +85,7 @@ describe("responsive image requests from CMS", () => {
     );
     expect(tabs.items?.[0].imageSrc).toContain("w=1200");
     expect(tabs.items?.[0].imageSrcSet).toContain("480w");
+    expect(tabs.items?.[0].imageSizes).toBe("(max-width: 767px) 100vw, 50vw");
     expect(mocks.resolveSanityImageSrcSet).toHaveBeenCalledWith(
       image,
       [320, 480, 640, 768, 960, 1200],
@@ -92,6 +93,9 @@ describe("responsive image requests from CMS", () => {
     const form = mapFormBlock(asCms<CmsFormBlock>({ _key: "f", image }));
     expect(form.imageSrc).toContain("w=1200");
     expect(form.imageSrcSet).toContain("480w");
+    expect(form.imageSizes).toBe("auto, 100vw");
+    expect(form.imageWidth).toBe(1000);
+    expect(form.imageHeight).toBe(750);
     expect(mocks.resolveSanityImage).toHaveBeenCalledWith(image, {
       width: 1200,
     });
@@ -129,7 +133,7 @@ describe("responsive image requests from CMS", () => {
     );
   });
 
-  it("sizes Grid items by columns and supplies side-media srcSet", async () => {
+  it("uses automatic Grid tile and side-media sizing", async () => {
     const grid = await mapGridBlock(
       asCms<CmsGridBlock>({
         cols: 2,
@@ -141,7 +145,8 @@ describe("responsive image requests from CMS", () => {
       image,
       [320, 480, 640, 768, 960, 1200],
     );
-    expect(grid.items?.[0].imageSizes).toContain("50vw");
+    expect(grid.items?.[0].imageSizes).toBe("auto, 100vw");
+    expect(grid.imageSizes).toBe("auto, 100vw");
     expect(grid.items?.[0].imageSrcSet).toContain("480w");
     expect(grid.imageSrcSet).toContain("480w");
     expect(grid.imageWidth).toBe(1000);
@@ -161,7 +166,7 @@ describe("responsive image requests from CMS", () => {
       [320, 480, 640, 768, 960, 1200],
     );
     expect(carousel.items?.[0].imageSrcSet).toContain("480w");
-    expect(carousel.items?.[0].imageSizes).toContain("90vw");
+    expect(carousel.items?.[0].imageSizes).toBe("auto, 100vw");
     expect(carousel.items?.[0].imageWidth).toBe(1000);
     expect(carousel.items?.[0].imageHeight).toBe(750);
     expect(mocks.resolveSanityImageDimensions).toHaveBeenCalledWith(image);
@@ -179,6 +184,189 @@ describe("responsive image requests from CMS", () => {
     );
     expect(article.imageSrcSet).toContain("480w");
     expect(resource.imageSrcSet).toContain("480w");
+    expect(article.imageSizes).toBe("auto, 100vw");
+    expect(resource.imageSizes).toBe("auto, 100vw");
     expect(fullBleed?.imageSrcSet).toContain("480w");
+    expect(fullBleed?.imageSizes).toBe("auto, 100vw");
+  });
+
+  it.each([1, 2, 4, 12])(
+    "keeps Grid sizing independent of %i columns",
+    async (cols) => {
+      const grid = await mapGridBlock(
+        asCms<CmsGridBlock>({
+          cols,
+          blockLayout: "split",
+          items: [{ _key: "g", _type: "gridImageItem", image }],
+        }),
+      );
+      expect(grid.items?.[0].imageSizes).toBe("auto, 100vw");
+      expect(grid.cols).toBe(cols);
+    },
+  );
+
+  it.each([1, 3, 5])(
+    "keeps Carousel sizing independent of %i slides per page",
+    async (itemsPerPage) => {
+      const carousel = await mapCarouselBlock(
+        asCms<CmsCarouselBlock>({
+          itemsPerPage,
+          itemsPerRow: itemsPerPage,
+          layout: "split-35-65",
+          mobilePeek: false,
+          items: [{ _key: "c", _type: "carouselImageItem", image }],
+        }),
+      );
+      expect(carousel.items?.[0].imageSizes).toBe("auto, 100vw");
+      expect(carousel.carouselProps?.itemsPerPage).toBe(itemsPerPage);
+    },
+  );
+
+  it("falls back to explicit sizing without dimensions", async () => {
+    const unknownImage = { alt: "Unknown dimensions" };
+    // The mocked URL and srcSet resolvers still supply candidates, but the
+    // dimensions resolver deliberately returns undefined for this input.
+    const grid = await mapGridBlock(
+      asCms<CmsGridBlock>({
+        items: [{ _key: "g", _type: "gridImageItem", image: unknownImage }],
+      }),
+    );
+    const carousel = await mapCarouselBlock(
+      asCms<CmsCarouselBlock>({
+        items: [{ _key: "c", _type: "carouselImageItem", image: unknownImage }],
+      }),
+    );
+    const fullBleed = await mapFullBleedCard(
+      asCms<CmsFullBleedCard>({ image: unknownImage }),
+    );
+    expect(grid.items?.[0].imageSizes).toBe("100vw");
+    expect(carousel.items?.[0].imageSizes).toBe("100vw");
+    expect(fullBleed?.imageSizes).toBe("100vw");
+  });
+
+  it("omits sizes for fixed Grid, Carousel and Full Bleed images", async () => {
+    // Grid resolves its item candidates before its side-image candidates.
+    mocks.resolveSanityImageSrcSet.mockReturnValueOnce(undefined);
+    const grid = await mapGridBlock(
+      asCms<CmsGridBlock>({
+        items: [{ _key: "g", _type: "gridImageItem", image }],
+      }),
+    );
+    mocks.resolveSanityImageSrcSet.mockReturnValueOnce(undefined);
+    const carousel = await mapCarouselBlock(
+      asCms<CmsCarouselBlock>({
+        items: [{ _key: "c", _type: "carouselImageItem", image }],
+      }),
+    );
+    mocks.resolveSanityImageSrcSet.mockReturnValueOnce(undefined);
+    const fullBleed = await mapFullBleedCard(
+      asCms<CmsFullBleedCard>({ image }),
+    );
+    expect(grid.items?.[0].imageSizes).toBeUndefined();
+    expect(carousel.items?.[0].imageSizes).toBeUndefined();
+    expect(fullBleed?.imageSizes).toBeUndefined();
+  });
+
+  it.each(["default", "split", "split-35-65"] as const)(
+    "uses auto sizing only for lazy %s Content images",
+    async (layout) => {
+      const block = asCms<CmsContentBlock>({
+        mediaType: "image",
+        image,
+        layout,
+      });
+      const eager = await mapContentBlock(block, "eager");
+      const lazy = await mapContentBlock(block, "lazy");
+      expect(eager.imageSizes).toBe(
+        "(max-width: 767px) 100vw, (max-width: 1100px) 80vw, 800px",
+      );
+      expect(lazy.imageSizes).toBe(`auto, ${eager.imageSizes}`);
+      expect(lazy.imageSrcSet).toBe(eager.imageSrcSet);
+      expect(lazy.imageWidth).toBe(1000);
+      expect(lazy.imageHeight).toBe(750);
+    },
+  );
+
+  it("retains bounded circular Content sizing and crop for lazy images", async () => {
+    const content = await mapContentBlock(
+      asCms<CmsContentBlock>({
+        mediaType: "image",
+        image,
+        imageSize: "sm",
+        imageShape: "circle",
+      }),
+      "lazy",
+    );
+    expect(content.imageSizes).toBe("auto, 160px");
+    expect(content.imageWidth).toBe(content.imageHeight);
+    expect(mocks.resolveSanityImageSrcSet).toHaveBeenCalledWith(
+      image,
+      [160, 240, 320],
+      { aspectRatio: 1 },
+    );
+  });
+
+  it("preserves explicit fallbacks for images without dimensions", async () => {
+    const unknownImage = { alt: "Unknown dimensions" };
+    const content = await mapContentBlock(
+      asCms<CmsContentBlock>({
+        mediaType: "image",
+        image: unknownImage,
+        imageSize: "md",
+      }),
+      "lazy",
+    );
+    const form = mapFormBlock(asCms<CmsFormBlock>({ image: unknownImage }));
+    const grid = await mapGridBlock(
+      asCms<CmsGridBlock>({ sideImage: unknownImage }),
+    );
+    expect(content.imageSizes).toBe("240px");
+    expect(form.imageSizes).toBe("100vw");
+    expect(grid.imageSizes).toBe("100vw");
+  });
+
+  it("omits sizes for fixed Content, Form, Grid side and Tabs images", async () => {
+    mocks.resolveSanityImageSrcSet.mockReturnValueOnce(undefined);
+    const content = await mapContentBlock(
+      asCms<CmsContentBlock>({
+        mediaType: "image",
+        image,
+      }),
+      "lazy",
+    );
+    mocks.resolveSanityImageSrcSet.mockReturnValueOnce(undefined);
+    const form = mapFormBlock(asCms<CmsFormBlock>({ image }));
+    mocks.resolveSanityImageSrcSet.mockReturnValueOnce(undefined);
+    const grid = await mapGridBlock(asCms<CmsGridBlock>({ sideImage: image }));
+    mocks.resolveSanityImageSrcSet.mockReturnValueOnce(undefined);
+    const tabs = await mapTabsBlock(
+      asCms<CmsTabsBlock>({
+        items: [{ _key: "one", label: "One", mediaType: "image", image }],
+      }),
+    );
+    expect(content.imageSizes).toBeUndefined();
+    expect(form.imageSizes).toBeUndefined();
+    expect(grid.imageSizes).toBeUndefined();
+    expect(tabs.items?.[0].imageSizes).toBeUndefined();
+  });
+
+  it("does not attach image candidates to video Content or Tabs items", async () => {
+    const content = await mapContentBlock(
+      asCms<CmsContentBlock>({
+        mediaType: "video",
+        image,
+        videoUrl: "/video.mp4",
+      }),
+      "lazy",
+    );
+    const tabs = await mapTabsBlock(
+      asCms<CmsTabsBlock>({
+        items: [{ _key: "one", label: "One", mediaType: "video", image }],
+      }),
+    );
+    expect(content.imageSrcSet).toBeUndefined();
+    expect(content.imageSizes).toBeUndefined();
+    expect(tabs.items?.[0].imageSrcSet).toBeUndefined();
+    expect(tabs.items?.[0].imageSizes).toBeUndefined();
   });
 });

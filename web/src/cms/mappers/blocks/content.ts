@@ -10,6 +10,7 @@ import {
   resolveSanityImageSrcSet,
 } from "@/cms/resolvers/image";
 import { SANITY_RESPONSIVE_WIDTHS } from "@/cms/resolvers/image-widths";
+import { getLazyImageSizes } from "../responsive-image-sizes";
 
 const IMAGE_DISPLAY_WIDTH: Record<
   NonNullable<CmsContentBlock["imageSize"]>,
@@ -51,6 +52,7 @@ function resolveContentImage(block: CmsContentBlock): string | undefined {
 
 export async function mapContentBlock(
   block: CmsContentBlock,
+  imageLoading: "eager" | "lazy" = "eager",
 ): Promise<ContentBlockProps> {
   const ctaGroup = await mapCtaGroup(block.ctaGroup, {
     legacyItems: block.ctas,
@@ -72,16 +74,15 @@ export async function mapContentBlock(
     : undefined;
   const imageSize = block.imageSize ?? "full";
   const maxImageWidth = IMAGE_DISPLAY_WIDTH[imageSize];
-  const imageSrcSet =
-    block.mediaType === "image"
-      ? resolveSanityImageSrcSet(
-          block.image,
-          SANITY_RESPONSIVE_WIDTHS.content.filter(
-            (width) => width <= maxImageWidth * 2,
-          ),
-          block.imageShape === "circle" ? { aspectRatio: 1 } : {},
-        )
-      : undefined;
+  const imageSrcSet = imageSrc
+    ? resolveSanityImageSrcSet(
+        block.image,
+        SANITY_RESPONSIVE_WIDTHS.content.filter(
+          (width) => width <= maxImageWidth * 2,
+        ),
+        block.imageShape === "circle" ? { aspectRatio: 1 } : {},
+      )
+    : undefined;
   const imageSizes =
     imageSize === "full"
       ? "(max-width: 767px) 100vw, (max-width: 1100px) 80vw, 800px"
@@ -115,7 +116,14 @@ export async function mapContentBlock(
 
     imageSrcSet,
 
-    imageSizes: imageSrc ? imageSizes : undefined,
+    // Only lazy images can use native auto sizing. Keep the authored size
+    // as the fallback, including the bounded sm/md/lg variants.
+    imageSizes:
+      imageLoading === "lazy"
+        ? getLazyImageSizes(imageSrcSet, imageDimensions, imageSizes)
+        : imageSrcSet
+          ? imageSizes
+          : undefined,
 
     imageWidth: imageDimensions?.width,
     imageHeight: imageDimensions?.height,

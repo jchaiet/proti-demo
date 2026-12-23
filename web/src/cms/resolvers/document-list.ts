@@ -8,9 +8,15 @@ import type {
 } from "@/cms/types";
 
 import { resolveSanityImagePreset } from "@/cms/resolvers/image";
+import { resolveCardImageSrcSet } from "./card-image";
+import { mapResponsiveCardProps } from "@/cms/mappers/document-list-responsive-image";
 import { CARD_IMAGE_PRESET_SIZE } from "@/cms/resolvers/image-presets";
 
+import { prefixPublicPath } from "@/lib/routing/public-url";
+import { CONTENT_ROUTE_PREFIXES } from "@/lib/routing/route-shapes";
+
 import { sanityFetch } from "@/sanity/fetch";
+import { cleanId } from "@/sanity/ids";
 
 import { getDynamicDocumentListQuery } from "@/sanity/queries/documentList";
 
@@ -22,16 +28,6 @@ const SANITY_DOCUMENT_TYPES: Record<CmsDocumentListDynamicContentType, string> =
     news: "news",
     resource: "resource",
   };
-
-const CONTENT_ROUTE_PREFIXES: Record<
-  Exclude<CmsDocumentListDynamicContentType, "page">,
-  string
-> = {
-  article: "articles",
-  blog: "blog",
-  news: "news",
-  resource: "resources",
-};
 
 export interface ResolveDynamicDocumentListOptions {
   siteId: string;
@@ -54,10 +50,8 @@ export interface ResolveDynamicDocumentListOptions {
   limit: number;
 
   visualEditing?: boolean;
-}
 
-function cleanId(id?: string): string {
-  return id?.replace(/^drafts\./, "") ?? "";
+  includeResponsiveImages?: boolean;
 }
 
 /**
@@ -186,17 +180,16 @@ function applyLocalePrefix(path: string, localePrefix?: string): string {
   const normalizedPrefix = normalizeLocalePrefix(localePrefix);
 
   if (!normalizedPath) return "";
-  if (normalizedPath === "/") return normalizedPrefix || "/";
-  if (!normalizedPrefix) return normalizedPath;
 
   if (
-    normalizedPath === normalizedPrefix ||
-    normalizedPath.startsWith(`${normalizedPrefix}/`)
+    normalizedPrefix &&
+    (normalizedPath === normalizedPrefix ||
+      normalizedPath.startsWith(`${normalizedPrefix}/`))
   ) {
     return normalizedPath;
   }
 
-  return `${normalizedPrefix}${normalizedPath}`;
+  return prefixPublicPath(normalizedPath, normalizedPrefix);
 }
 
 function resolveDynamicHref(
@@ -225,6 +218,7 @@ function mapDynamicItem(
   item: CmsDynamicDocumentListItem,
   localePrefix: string | undefined,
   pages: Map<string, PagePathNode>,
+  includeResponsiveImages: boolean,
 ): DocumentItem | null {
   if (!item.title) {
     return null;
@@ -237,6 +231,12 @@ function mapDynamicItem(
 
   const isResource = item._type === "resource";
   const thumbnail = resolveSanityImagePreset(item.thumbnailImage, "card");
+  const cardProps = includeResponsiveImages
+    ? mapResponsiveCardProps({
+        imageUrl: thumbnail,
+        imageSrcSet: resolveCardImageSrcSet(item.thumbnailImage, thumbnail),
+      })
+    : undefined;
 
   return {
     id: item._id,
@@ -254,6 +254,7 @@ function mapDynamicItem(
     date: item.date,
 
     thumbnail,
+    ...(cardProps ? { cardProps } : {}),
     ...(item.thumbnailImage?.asset?._ref && thumbnail
       ? {
           thumbnailWidth: CARD_IMAGE_PRESET_SIZE.width,
@@ -285,6 +286,7 @@ export async function resolveDynamicDocumentList(
     sort,
     limit,
     visualEditing = false,
+    includeResponsiveImages = false,
   } = options;
 
   if (!siteId || !locale || !contentTypes.length) {
@@ -321,6 +323,13 @@ export async function resolveDynamicDocumentList(
   const pages = await loadPageAncestors(results, siteId, locale, visualEditing);
 
   return results
-    .map((item) => mapDynamicItem(item, localePrefix, pages))
+    .map((item) =>
+      mapDynamicItem(
+        item,
+        localePrefix,
+        pages,
+        includeResponsiveImages && !visualEditing,
+      ),
+    )
     .filter((item): item is DocumentItem => item !== null);
 }

@@ -8,7 +8,7 @@ import {
   type ModalUsageDocument,
 } from '../../lib/modalUsage'
 
-const API_VERSION = '2026-08-21'
+import {API_VERSION} from '../../lib/apiVersion'
 
 type ModalDocument = {
   _id?: string

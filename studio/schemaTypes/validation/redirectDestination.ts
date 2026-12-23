@@ -3,7 +3,8 @@ import type {ValidationContext} from 'sanity'
 import {cleanId, draftId} from '../utils/sanityIds'
 import {normalizeRedirectPath} from './redirectPaths'
 
-const API_VERSION = '2026-08-21'
+import {API_VERSION} from '../../lib/apiVersion'
+
 const MAX_REDIRECT_CHAIN_DEPTH = 20
 
 type ReferenceValue = {

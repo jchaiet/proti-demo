@@ -483,7 +483,7 @@ export const formBlockType = defineType({
       group: 'behavior',
       type: 'string',
       description:
-        'Internal, published page URL path, e.g. /thank-you or /us-es/gracias. Do not enter a full URL.',
+        'Internal, published page URL path, e.g. /thank-you or /es-us/gracias. Do not enter a full URL.',
       hidden: ({parent}) => parent?.completionAction !== 'redirect',
       validation: (Rule) =>
         Rule.custom((value, context) => {

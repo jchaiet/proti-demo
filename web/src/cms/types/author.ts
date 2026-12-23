@@ -86,6 +86,8 @@ export interface CmsAuthorArticle {
 
   imageUrl?: string;
 
+  imageSrcSet?: string;
+
   imageAlt?: string;
 
   taxonomy?: CmsAuthorArticleTaxonomy[];

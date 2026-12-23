@@ -365,6 +365,39 @@ beforeEach(() => {
 });
 
 describe("rendered SEO metadata output", () => {
+  it("uses the actual Host while keeping the configured canonical domain authoritative", async () => {
+    mocks.headersGet.mockImplementation((name: string) => {
+      if (name === "host") return "WWW.EXAMPLE.COM.:443";
+      if (name === "x-forwarded-host") return "other.example.net";
+      return null;
+    });
+    mocks.resolvePageBySegments.mockResolvedValue({
+      _id: "page-widget",
+      title: "Widget",
+      locale: "en-us",
+    });
+    const metadata = await generateMetadata(pageProps(["products", "widget"]));
+    expect(mocks.resolveSiteByHostCached).toHaveBeenCalledWith(
+      "www.example.com:443",
+    );
+    expect(metadata.alternates?.canonical).toBe(
+      "https://example.com/products/widget",
+    );
+  });
+
+  it("does not resolve a Site for invalid Host even with a valid forwarded value", async () => {
+    mocks.headersGet.mockImplementation((name: string) =>
+      name === "host" ? "www.example.com/path" : "www.example.com",
+    );
+    expect(await generateMetadata(pageProps(["products", "widget"]))).toEqual(
+      {},
+    );
+    await expect(Page(pageProps(["products", "widget"]))).rejects.toThrow(
+      "NEXT_NOT_FOUND",
+    );
+    expect(mocks.resolveSiteByHostCached).not.toHaveBeenCalled();
+  });
+
   it("inherits Site + Locale SEO defaults on an unprefixed default-locale Page", async () => {
     mocks.resolvePageBySegments.mockResolvedValue({
       _id: "page-widget",

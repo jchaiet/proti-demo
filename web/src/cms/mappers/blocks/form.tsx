@@ -10,6 +10,7 @@ import {
 } from "@/cms/resolvers/image";
 
 import { SANITY_RESPONSIVE_WIDTHS } from "@/cms/resolvers/image-widths";
+import { getLazyImageSizes } from "../responsive-image-sizes";
 import { CmsRichText } from "@/components/CmsRichText";
 import { hasActiveFileUploads } from "@/lib/forms/validation";
 import type {
@@ -354,6 +355,10 @@ export function mapFormBlock(block: CmsFormBlock): MappedFormBlockProps {
     ? resolveSanityImageDimensions(block.image)
     : undefined;
 
+  const imageSrcSet = imageSrc
+    ? resolveSanityImageSrcSet(block.image, SANITY_RESPONSIVE_WIDTHS.standard)
+    : undefined;
+
   const isStepped = block.formMode === "stepped";
 
   return {
@@ -371,12 +376,9 @@ export function mapFormBlock(block: CmsFormBlock): MappedFormBlockProps {
 
     imageSrc,
 
-    imageSrcSet: resolveSanityImageSrcSet(
-      block.image,
-      SANITY_RESPONSIVE_WIDTHS.standard,
-    ),
+    imageSrcSet,
 
-    imageSizes: "(max-width: 767px) 100vw, 50vw",
+    imageSizes: getLazyImageSizes(imageSrcSet, imageDimensions),
 
     imageWidth: imageDimensions?.width,
 

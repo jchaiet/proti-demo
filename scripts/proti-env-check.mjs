@@ -9,6 +9,7 @@ import path from "node:path";
 import process from "node:process";
 import { parseEnv } from "node:util";
 import { pathToFileURL } from "node:url";
+import { getCspHeader } from "../web/src/lib/security/content-security-policy-core.mjs";
 import { checkIntegrationReadiness } from "./proti-integration-readiness.mjs";
 
 const modes = new Set(["development", "production", "ci"]);
@@ -77,6 +78,93 @@ async function environmentFor({ root, target, mode, runtimeEnv, issues }) {
   return { ...merged, ...runtimeEnv };
 }
 
+// Name-based guardrail, not a scanner of arbitrary public values. The Studio
+// destination list is a public key:label list, not webhook URL/secret JSON.
+function checkPublicSecrets(env, prefix, issues) {
+  for (const key of Object.keys(env)) {
+    if (
+      key.startsWith(prefix) &&
+      present(env, key) &&
+      /(?:TOKEN|SECRET|PASSWORD|PRIVATE_KEY|API_KEY|CREDENTIAL|SALT|WEBHOOK_URL|REDIS_REST_URL)/i.test(
+        key,
+      )
+    ) {
+      issues.push(
+        result(
+          "error",
+          "Public secret exposure",
+          `Remove ${key}; secrets must never use ${prefix}.`,
+        ),
+      );
+    }
+  }
+}
+
+function checkCsp(env, mode, issues) {
+  // CI checks build-time production restrictions, even for local test fixtures.
+  try {
+    const header = getCspHeader({
+      ...env,
+      NODE_ENV: mode === "development" ? "development" : "production",
+    });
+    const policyMode = header.key.endsWith("Report-Only")
+      ? "report-only"
+      : "enforce";
+    issues.push(
+      result(
+        "pass",
+        "CSP configuration",
+        `Valid (${policyMode} in the selected mode).`,
+      ),
+    );
+    if (mode === "production" && policyMode === "report-only") {
+      issues.push(
+        result(
+          "warn",
+          "CSP mode",
+          "Production report-only mode does not block violations; use only for compatibility testing or rollback.",
+        ),
+      );
+    }
+  } catch (error) {
+    // The shared builder uses fixed error strings. Do not expose arbitrary exceptions.
+    const key = [
+      "PROTI_CSP_MODE",
+      "PROTI_CSP_ALLOWED_ORIGINS",
+      "NEXT_SANITY_PROJECT_ID",
+      "NEXT_SANITY_STUDIO_URL",
+    ].find((key) => error?.message?.startsWith(`Invalid ${key}`));
+    issues.push(
+      result(
+        "error",
+        "CSP configuration",
+        key
+          ? `Invalid ${key}; review CSP settings.`
+          : "Unable to build a valid CSP; review allowed origins and policy size.",
+      ),
+    );
+  }
+  for (const key of ["PROTI_CSP_REPORT_LOGGING", "PROTI_SEARCH_PERF_DEBUG"]) {
+    if (present(env, key) && !["0", "1"].includes(env[key])) {
+      issues.push(
+        result(
+          "warn",
+          key,
+          "Use 0, 1 or leave unset. Only the exact value 1 enables logging.",
+        ),
+      );
+    } else if (mode === "production" && env[key] === "1") {
+      issues.push(
+        result(
+          "warn",
+          key,
+          "Temporary diagnostics are enabled in production; disable after troubleshooting.",
+        ),
+      );
+    }
+  }
+}
+
 function validateId(env, key, kind, issues) {
   const value = get(env, key);
   if (!value) {
@@ -88,7 +176,7 @@ function validateId(env, key, kind, issues) {
       ),
     );
   } else if (
-    !(kind === "project" ? /^[a-z0-9-]{3,64}$/ : /^[a-z0-9_-]{1,64}$/).test(
+    !(kind === "project" ? /^[a-z0-9]{3,63}$/ : /^[a-z0-9_-]{1,64}$/).test(
       value,
     )
   ) {
@@ -273,8 +361,8 @@ export async function checkEnvironment({
     );
 
     for (const [key, feature] of [
-      ["SANITY_API_READ_TOKEN", "Draft Mode and private reads"],
-      ["SANITY_API_WRITE_TOKEN", "Poll voting and content writes"],
+      ["SANITY_API_READ_TOKEN", "Draft Mode and authenticated preview reads"],
+      ["SANITY_API_WRITE_TOKEN", "Poll voting"],
       ["SANITY_REVALIDATE_SECRET", "signed revalidation webhooks"],
     ]) {
       if (!present(web, key))
@@ -286,19 +374,27 @@ export async function checkEnvironment({
           ),
         );
     }
-    for (const key of Object.keys(web)) {
-      if (
-        /^NEXT_PUBLIC_.*(?:TOKEN|SECRET|PASSWORD|PRIVATE_KEY)/i.test(key) &&
-        present(web, key)
-      ) {
-        issues.push(
-          result(
-            "error",
-            "Public secret exposure",
-            `Remove ${key}; secrets must never use NEXT_PUBLIC_.`,
-          ),
-        );
-      }
+    checkPublicSecrets(web, "NEXT_PUBLIC_", issues);
+    checkCsp(web, mode, issues);
+    // A seed token exported for a CLI invocation is legitimate; a token in a
+    // Web dotenv file is not. Do not print its value.
+    if (present(web, "SANITY_API_SEED_TOKEN")) {
+      issues.push(
+        result(
+          "warn",
+          "SANITY_API_SEED_TOKEN",
+          "Provisioning credential is CLI-only; do not include it in a Web build or deployment environment.",
+        ),
+      );
+    }
+    if (present(web, "PROTI_SANITY_API_BASE_URL")) {
+      issues.push(
+        result(
+          "error",
+          "PROTI_SANITY_API_BASE_URL",
+          "Mock Sanity API override is test-only; unset it for application preflight.",
+        ),
+      );
     }
     // Reuse the established Forms/Polls readiness validation instead of
     // maintaining a second, potentially divergent webhook or origin parser.
@@ -318,7 +414,9 @@ export async function checkEnvironment({
         ),
       );
     }
-    const fixtureSetting = get(web, "PROTI_VISUAL_FIXTURES");
+    const fixtureSetting = present(web, "PROTI_VISUAL_FIXTURES")
+      ? web.PROTI_VISUAL_FIXTURES
+      : "";
     if (fixtureSetting && !["0", "1"].includes(fixtureSetting)) {
       issues.push(
         result(
@@ -328,7 +426,7 @@ export async function checkEnvironment({
         ),
       );
     }
-    if (get(web, "PROTI_VISUAL_FIXTURES") === "1") {
+    if (fixtureSetting === "1") {
       issues.push(
         result(
           mode === "production" ? "error" : "warn",
@@ -349,6 +447,24 @@ export async function checkEnvironment({
       runtimeEnv,
       issues,
     });
+    checkPublicSecrets(studio, "SANITY_STUDIO_", issues);
+    const studioDestinations = get(
+      studio,
+      "SANITY_STUDIO_FORM_WEBHOOK_DESTINATIONS",
+    );
+    if (
+      studioDestinations &&
+      (/^[{\[]/.test(studioDestinations) ||
+        /https?:\/\//i.test(studioDestinations))
+    ) {
+      issues.push(
+        result(
+          "error",
+          "SANITY_STUDIO_FORM_WEBHOOK_DESTINATIONS",
+          "Use public key:label pairs only; never put webhook URLs or server destination JSON in Studio configuration.",
+        ),
+      );
+    }
     validateId(studio, "SANITY_STUDIO_PROJECT_ID", "project", issues);
     validateId(studio, "SANITY_STUDIO_DATASET", "dataset", issues);
     if (!present(studio, "SANITY_STUDIO_TITLE"))

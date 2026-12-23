@@ -21,14 +21,22 @@ overrides:
   "vite@6": "6.4.5"
   "source-map-js@1": "1.2.2"
 
+  # Validation and identifier dependencies
   "zod@4": "4.6.6"
   "typeid-js>uuid": "11.1.1"
-  "@oclif/core>minimatch": "11.0.1"
 
-  "@typescript-eslint/typescript-estree>minimatch": "11.0.1"
-  "@eslint/config-array>minimatch": "11.0.1"
-  "eslint>minimatch": "11.0.1"
-  "eslint-plugin-jsx-a11y-x>minimatch": "11.0.1"
+  # Glob matching security
+  "@oclif/core>minimatch": "11.0.8"
+  "@typescript-eslint/typescript-estree>minimatch": "11.0.8"
+  "@eslint/config-array>minimatch": "11.0.8"
+  "eslint>minimatch": "11.0.8"
+  "eslint-plugin-jsx-a11y-x>minimatch": "11.0.8"
+
+  # Process execution security
+  "eslint>cross-spawn": "7.1.0"
+
+  # WebSocket security
+  "ws@8": "8.23.0"
 
 minimumReleaseAgeExclude:
   - "@portabletext/editor@8.1.1"

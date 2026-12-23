@@ -69,6 +69,7 @@ export const DOCUMENT_LIST_BLOCK_FRAGMENT = `
     enableSearch,
     searchPlaceholder,
     requireSearchQuery,
+    respectSeoVisibility,
     initialStateText,
 
     enableFilters,

@@ -63,6 +63,7 @@ describe("signed poll vote history", () => {
       secret,
     );
     expect(history).toHaveLength(POLL_MAX_TRACKED);
+    expect(readPollHistory("v1." + "a".repeat(4096), secret)).toEqual([]);
     expect(history).toContain(ids.at(-1));
     expect(history).not.toContain(ids[0]);
   });
@@ -70,7 +71,11 @@ describe("signed poll vote history", () => {
   it("requires a server-only signing secret of at least 32 characters", () => {
     vi.stubEnv("POLL_VISITOR_SECRET", "short");
     expect(pollVisitorSecret()).toBeNull();
+    vi.stubEnv("POLL_VISITOR_SECRET", " ".repeat(64));
+    expect(pollVisitorSecret()).toBeNull();
     vi.stubEnv("POLL_VISITOR_SECRET", secret);
     expect(pollVisitorSecret()).toBe(secret);
+    vi.stubEnv("POLL_VISITOR_SECRET", ` ${secret} `);
+    expect(pollVisitorSecret()).toBe(` ${secret} `);
   });
 });

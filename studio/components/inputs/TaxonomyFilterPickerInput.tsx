@@ -6,7 +6,8 @@ import {set, unset, type ArrayOfObjectsInputProps, useClient, useFormValue} from
 
 import {buildTaxonomyPath, type TaxonomyPathNode} from '../../utils/taxonomyPath'
 
-const API_VERSION = '2026-08-21'
+import {API_VERSION} from '../../lib/apiVersion'
+import {cleanId} from '../../schemaTypes/utils/sanityIds'
 
 type ReferenceValue = {
   _key?: string
@@ -19,10 +20,6 @@ type TaxonomyOption = TaxonomyPathNode & {
   kind?: 'term' | 'group'
   includeInFilters?: boolean
   path?: string
-}
-
-function cleanId(id?: string): string {
-  return id?.replace(/^drafts\./, '') ?? ''
 }
 
 function createKey(): string {

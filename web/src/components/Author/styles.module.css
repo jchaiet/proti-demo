@@ -69,6 +69,11 @@
 }
 
 .bio {
+  /* Embedded biography: do not inherit RichTextBlock section gutters. */
+  --mino-rich-text-block-padding-block: 0px;
+  --mino-rich-text-block-padding-inline: 0px;
+  --mino-rich-text-block-container-padding-inline: 0px;
+
   width: 100%;
   min-width: 0;
   margin: 0;

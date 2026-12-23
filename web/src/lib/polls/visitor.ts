@@ -7,12 +7,14 @@ export const POLL_COOKIE_NAME = "proti_poll_votes";
 export const POLL_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
 export const POLL_MAX_TRACKED = 100;
 
+const MAX_COOKIE_LENGTH = 3 + POLL_MAX_TRACKED * 25 + 64;
+
 const FINGERPRINT_PATTERN = /^[a-f0-9]{24}$/;
 const SIGNATURE_PATTERN = /^[a-f0-9]{64}$/;
 
 export function pollVisitorSecret(): string | null {
   const secret = process.env.POLL_VISITOR_SECRET;
-  return secret && secret.length >= 32 ? secret : null;
+  return secret && secret.trim().length >= 32 ? secret : null;
 }
 
 /** A stable, non-reversible ID for a poll scoped to its site and locale. */
@@ -38,7 +40,7 @@ export function readPollHistory(
   cookie: string | null,
   secret: string,
 ): string[] {
-  if (!cookie) return [];
+  if (!cookie || cookie.length > MAX_COOKIE_LENGTH) return [];
 
   const pieces = cookie.split(".");
   if (pieces.length < 3 || pieces[0] !== "v1") return [];

@@ -792,7 +792,9 @@ try {
   console.log("✓ Updated package names where package.json files exist");
   console.log("\nNext:");
   console.log("  1. Install dependencies: pnpm install --frozen-lockfile");
-  console.log("  2. Add a Sanity write token to web/.env.local for seeding.");
+  console.log(
+    "  2. Supply a CLI-only SANITY_API_SEED_TOKEN for seeding (see docs/SANITY_TOKEN_PERMISSIONS.md).",
+  );
   console.log("  3. Check configuration: pnpm proti:env:check");
   console.log(
     "  4. Seed a homepage and navigation: pnpm proti:seed --starter-content",

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import type { ReactNode } from "react";
 
 import { render, screen } from "@testing-library/react";
@@ -10,7 +12,24 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("mino-ui/core/Button", () => ({
-  Button: ({ label }: { label: string }) => <span>{label}</span>,
+  Button: ({
+    label,
+    href,
+    target,
+    rel,
+    icon,
+  }: {
+    label: string;
+    href: string;
+    target?: string;
+    rel?: string;
+    icon?: ReactNode;
+  }) => (
+    <a href={href} target={target} rel={rel}>
+      {icon}
+      {label}
+    </a>
+  ),
 }));
 
 vi.mock("mino-ui/core/ButtonGroup", () => ({
@@ -195,5 +214,89 @@ describe("AuthorTemplate localization", () => {
     expect(screen.getByTestId("author-portable-bio").textContent).toContain(
       "Native portable bio",
     );
+  });
+});
+
+describe("AuthorTemplate rendering boundaries", () => {
+  it("keeps profile mapping and Portable Text outside the client islands", () => {
+    const base = "src/components/Author/";
+    const source = readFileSync(`${base}AuthorTemplate.tsx`, "utf8");
+    expect(source).not.toMatch(/^\s*["']use client["'];?/m);
+    expect(source).toContain('from "@/components/BlockRenderer/RichText"');
+    expect(source).not.toContain('from "react-icons/fa6"');
+    expect(source).not.toContain("import { DocumentListBlock");
+    for (const island of [
+      "AuthorArticles",
+      "AuthorSocialLinks",
+      "AuthorLegacyBio",
+    ]) {
+      expect(readFileSync(`${base}${island}.tsx`, "utf8")).toMatch(
+        /^"use client";/,
+      );
+    }
+  });
+
+  it("preserves deduplicated social links, labels, icons and safe new-tab attributes", () => {
+    const page = buildPage("en-us");
+    page.author.profileUrl = "https://www.linkedin.com/in/jane";
+    page.author.sameAs = [
+      "https://www.linkedin.com/in/jane",
+      "https://example.com/jane",
+    ];
+    render(<AuthorTemplate page={page} />);
+
+    const linkedIn = screen.getByRole("link", { name: "LinkedIn" });
+    expect(linkedIn.getAttribute("href")).toBe(page.author.profileUrl);
+    expect(linkedIn.getAttribute("target")).toBe("_blank");
+    expect(linkedIn.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(linkedIn.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+      "true",
+    );
+    expect(screen.getAllByRole("link", { name: "LinkedIn" })).toHaveLength(1);
+    expect(
+      screen.getByRole("link", { name: "example.com" }).getAttribute("href"),
+    ).toBe("https://example.com/jane");
+  });
+
+  it("preserves the legacy bio and empty article list without social links", () => {
+    const page = buildPage("en-us");
+    page.articles = [];
+    render(<AuthorTemplate page={page} />);
+    expect(
+      screen.getByText("Jane helps people make practical nutrition choices."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(mocks.documentListProps).toMatchObject({
+      documents: [],
+      totalResults: 0,
+      defaultCardType: "article",
+      gridCols: 3,
+      headingProps: { level: 2, size: "2xl" },
+      emptyStateText: "No published articles by Jane Smith yet.",
+    });
+  });
+});
+
+it("forwards responsive article thumbnails without changing the localized profile link", () => {
+  const page = buildPage("es-us");
+  const imageSrcSet = "https://example.test/article-320.webp 320w";
+  page.articles[0] = {
+    ...page.articles[0],
+    imageUrl: "https://example.test/article-960.webp",
+    imageSrcSet,
+    imageAlt: "Article cover",
+  };
+  render(<AuthorTemplate page={page} localePrefix="/es-us" />);
+  expect(mocks.documentListProps).toMatchObject({
+    documents: [
+      {
+        url: "/es-us/blog/nutrition-basics",
+        thumbnail: page.articles[0].imageUrl,
+        thumbnailAlt: "Article cover",
+        thumbnailWidth: 960,
+        thumbnailHeight: 540,
+        cardProps: { imageSrcSet, imageSizes: "auto, 100vw" },
+      },
+    ],
   });
 });

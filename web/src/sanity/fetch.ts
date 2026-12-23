@@ -1,3 +1,9 @@
+import "server-only";
+
+import { draftMode } from "next/headers";
+
+import { PUBLISHED_SANITY_REVALIDATE_SECONDS } from "./cache";
+
 import { sanityClient } from "@/sanity/client";
 
 export interface SanityFetchOptions {
@@ -14,17 +20,16 @@ export interface SanityFetchOptions {
   perspective?: "published" | "drafts" | "raw";
 
   /**
-   * Published/raw cache lifetime in seconds. `false` caches indefinitely and
-   * is the default so Sanity publish webhooks can invalidate affected routes.
-   * Use `0` for request-time data such as Search results.
+   * Published/raw cache lifetime in seconds. Published defaults to the
+   * five-minute fallback; raw retains its existing indefinite default.
+   * `false` explicitly opts into indefinite caching; `0` bypasses caching.
+   * Draft reads continue using Sanity Live.
    */
   revalidate?: number | false;
 }
 
 async function isDraftModeEnabled(): Promise<boolean> {
   try {
-    const { draftMode } = await import("next/headers");
-
     return (await draftMode()).isEnabled;
   } catch {
     /*
@@ -33,6 +38,23 @@ async function isDraftModeEnabled(): Promise<boolean> {
      */
     return false;
   }
+}
+
+/*
+ * Share only the lazy module initialization, never request state or data.
+ * Concurrent draft reads can then reuse the same in-flight module load.
+ * Keep initialization lazy for published-only and raw reads.
+ */
+let liveModulePromise: Promise<typeof import("./live")> | undefined;
+
+function loadLiveModule(): Promise<typeof import("./live")> {
+  liveModulePromise ??= import("./live").catch((error: unknown) => {
+    // Do not retain a rejected initialization promise in this helper.
+    liveModulePromise = undefined;
+    throw error;
+  });
+
+  return liveModulePromise;
 }
 
 export async function sanityFetch<T>(
@@ -54,7 +76,9 @@ export async function sanityFetch<T>(
   if (perspective === "published") {
     return sanityClient.fetch<T>(query, params, {
       next: {
-        revalidate: isDevelopment ? 0 : (options.revalidate ?? false),
+        revalidate: isDevelopment
+          ? 0
+          : (options.revalidate ?? PUBLISHED_SANITY_REVALIDATE_SECONDS),
       },
     });
   }
@@ -101,7 +125,7 @@ export async function sanityFetch<T>(
     );
   }
 
-  const { liveSanityFetch } = await import("@/sanity/live");
+  const { liveSanityFetch } = await loadLiveModule();
 
   const { data } = await liveSanityFetch({
     query,

@@ -4,6 +4,8 @@ import {
   buildLocaleLinks,
   buildLocalePublicPath,
   getSiteOrigin,
+  normalizePublicDomain,
+  prefixPublicPath,
   publicUrlsMatch,
   resolveCanonicalPublicUrl,
 } from "./public-url";
@@ -125,4 +127,21 @@ describe("public URL helpers", () => {
       isSelfCanonical: false,
     });
   });
+});
+
+it("joins prepared paths without introducing normalization", () => {
+  expect(prefixPublicPath("/", "")).toBe("/");
+  expect(prefixPublicPath("/", "/es-us")).toBe("/es-us");
+  expect(prefixPublicPath("/products/", "/es-us")).toBe("/es-us/products/");
+  expect(prefixPublicPath("", "/es-us")).toBe("/es-us");
+});
+
+it("normalizes domain syntax but preserves sitemap fallback and host policy", () => {
+  expect(normalizePublicDomain(" HTTPS://example.com/// ")).toBe("example.com");
+  expect(normalizePublicDomain(" ")).toBeUndefined();
+  expect(getSiteOrigin([" ", "example.com"], " ")).toBe("https://example.com");
+  expect(getSiteOrigin(["localhost.example.com"])).toBe(
+    "https://localhost.example.com",
+  );
+  expect(getSiteOrigin(["127.0.0.1:3000"])).toBe("http://127.0.0.1:3000");
 });

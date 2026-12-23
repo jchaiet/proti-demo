@@ -94,6 +94,7 @@ describe("CMS Form renderer", () => {
       ...props,
       fields: { email: "test@example.com" },
       honeypot: "",
+      submissionId: expect.stringMatching(/^[a-f0-9]{32}$/),
     });
   });
 
@@ -175,6 +176,33 @@ describe("CMS Form renderer", () => {
     submit();
     await waitFor(() => expect(screen.getByRole("status")).toBeInTheDocument());
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    const ids = fetchMock.mock.calls.map(
+      ([, options]) => JSON.parse(options.body).submissionId,
+    );
+    expect(ids[0]).toMatch(/^[a-f0-9]{32}$/);
+    expect(ids[1]).toBe(ids[0]);
+  });
+
+  it("creates a new attempt identifier if answers change after a failure", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Form {...props} />);
+    submit();
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "changed@example.com" },
+    });
+    submit();
+    await waitFor(() => expect(screen.getByRole("status")).toBeInTheDocument());
+    const bodies = fetchMock.mock.calls.map(([, options]) =>
+      JSON.parse(options.body),
+    );
+    expect(bodies[1].submissionId).toMatch(/^[a-f0-9]{32}$/);
+    expect(bodies[1].submissionId).not.toBe(bodies[0].submissionId);
+    expect(bodies[1].fields.email).toBe("changed@example.com");
   });
 
   it("prevents duplicate in-flight requests", async () => {

@@ -65,6 +65,8 @@ export function Form({
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submissionInFlight = useRef(false);
+  // Keep an attempt only in this mounted component, never browser storage.
+  const lastAttempt = useRef<{ body: string; id: string } | null>(null);
   const formContainerRef = useRef<HTMLDivElement>(null);
   const normalizedLocale = locale.toLowerCase();
   const isSpanish =
@@ -230,22 +232,36 @@ export function Form({
     }
 
     try {
+      const payload = {
+        formKey,
+        blockKey,
+        siteId,
+        locale,
+        fields: submittedFields,
+        honeypot,
+      };
+      const body = JSON.stringify(payload);
+      if (lastAttempt.current?.body !== body) {
+        // getRandomValues also works on local HTTP development origins.
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        const id = Array.from(bytes, (byte) =>
+          byte.toString(16).padStart(2, "0"),
+        ).join("");
+        lastAttempt.current = { body, id };
+      }
       const response = await fetch("/api/forms/submit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          formKey,
-          blockKey,
-          siteId,
-          locale,
-          fields: submittedFields,
-          honeypot,
+          ...payload,
+          submissionId: lastAttempt.current.id,
         }),
       });
       if (!response.ok) {
         throw new Error(`Submission rejected (${response.status})`);
       }
       // Remove the form immediately to prevent another submission in this view.
+      lastAttempt.current = null;
       setSubmitted(true);
       if (completionAction === "redirect") {
         const redirectPath = getSafeRedirectPath(successRedirectPath);

@@ -1,3 +1,5 @@
+import "server-only";
+
 import { SanityLive } from "@/sanity/live";
 
 import { DisableDraftMode } from "./DisableDraftMode";

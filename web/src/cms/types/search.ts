@@ -54,6 +54,8 @@ export interface SearchResult {
   href: string;
 
   imageUrl?: string;
+  /** Optional width candidates for consumers with responsive image support. */
+  imageSrcSet?: string;
   imageAlt?: string;
   imageWidth?: number;
   imageHeight?: number;
@@ -108,11 +110,25 @@ export interface SearchContentOptions {
   query: string;
 
   /**
+   * Public Search defaults to published content, even in Draft Mode.
+   * Server-rendered editorial listings may explicitly inherit the request's
+   * authenticated Draft Mode perspective. Never derive this from URL input.
+   */
+  perspective?: "published" | "request";
+
+  /**
    * Dynamic Document Lists can show their scoped content before a visitor
    * enters a search term. Leave this false/undefined when results should
    * require a non-empty query.
    */
   includeAllOnEmptyQuery?: boolean;
+
+  /**
+   * Generate responsive card candidates for returned results only.
+   * Internal opt-in until a rendering consumer supplies layout-specific sizes.
+   * Never derive this option from arbitrary request parameters.
+   */
+  includeResponsiveImages?: boolean;
 
   /**
    * Search resolution respects SEO visibility by default. Editorial Document

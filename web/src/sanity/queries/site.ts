@@ -1,6 +1,8 @@
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 
+import { normalizeRequestHost } from "@/lib/security/request-host";
+
 import { sanityClient } from "@/sanity/client";
 import { PUBLIC_SEARCH_SITE_LOOKUP_TAG } from "@/sanity/cache-tags";
 
@@ -28,28 +30,12 @@ const SITE_BY_DOMAIN_QUERY = `
   }
 `;
 
-function normalizeHost(host: string): string {
-  return host
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\//, "")
-    .replace(/\/.*$/, "")
-    .replace(/\.$/, "");
-}
-
-function removePort(host: string): string {
-  /*
-   * localhost:3000 -> localhost
-   * company.com     -> company.com
-   */
-  return host.replace(/:\d+$/, "");
-}
-
 export async function resolveSiteByHost(
   requestHost: string,
 ): Promise<Site | null> {
-  const host = normalizeHost(requestHost);
-  const hostname = removePort(host);
+  const normalized = normalizeRequestHost(requestHost);
+  if (!normalized) return null;
+  const { host, hostname } = normalized;
 
   return sanityFetch<Site | null>(SITE_BY_DOMAIN_QUERY, {
     host,
@@ -58,11 +44,11 @@ export async function resolveSiteByHost(
 }
 
 /**
- * Search runs in a force-dynamic Route Handler, so ordinary React cache()
+ * Search runs in a request-time Route Handler, so ordinary React cache()
  * cannot persist Host -> Site resolution between independent requests.
  *
- * Cache only the published Site configuration, never search results, user
- * input, draft content, or locale-specific search documents. The short TTL
+ * This wrapper caches only the published Site configuration, never search
+ * results, user input, draft content, or locale-specific search documents. The short TTL
  * is a fallback if the signed Sanity publish webhook is unavailable.
  *
  * Use the same published GROQ projection and host normalization as the
@@ -71,14 +57,22 @@ export async function resolveSiteByHost(
  */
 const SEARCH_SITE_CACHE_SECONDS = 60;
 
+// The base client is configured with perspective: "published". Use it for
+// both cached and uncached public Search Site lookups; never inherit Draft Mode.
+async function fetchPublishedSearchSite(
+  host: string,
+  hostname: string,
+): Promise<Site | null> {
+  return sanityClient.fetch<Site | null>(
+    SITE_BY_DOMAIN_QUERY,
+    { host, hostname },
+    // The outer cache owns the TTL. Refill it from fresh published content.
+    { next: { revalidate: 0 } },
+  );
+}
+
 const resolvePublishedSiteForSearch = unstable_cache(
-  async (host: string, hostname: string): Promise<Site | null> =>
-    sanityClient.fetch<Site | null>(
-      SITE_BY_DOMAIN_QUERY,
-      { host, hostname },
-      // The outer cache owns the TTL. Refill it from fresh published content.
-      { next: { revalidate: 0 } },
-    ),
+  fetchPublishedSearchSite,
   ["proti-public-search-site-lookup-v1"],
   {
     tags: [PUBLIC_SEARCH_SITE_LOOKUP_TAG],
@@ -89,28 +83,35 @@ const resolvePublishedSiteForSearch = unstable_cache(
 /**
  * Host resolution for the public Search API only.
  *
- * Development and draft/preview requests keep the existing uncached path,
- * preserving immediate editorial updates and draft-mode behavior.
- * The host is passed as a cache argument, isolating different Sites/domains.
+ * Development and preview requests bypass the Site cache for freshness, but
+ * still read published content. Other page/preview consumers continue using
+ * resolveSiteByHost(), which inherits Draft Mode.
  */
 export async function resolveSearchSiteByHost(
   requestHost: string,
 ): Promise<Site | null> {
+  const normalized = normalizeRequestHost(requestHost);
+  if (!normalized) return null;
+  const { host, hostname } = normalized;
+
   if (process.env.NODE_ENV === "development") {
-    return resolveSiteByHost(requestHost);
+    return fetchPublishedSearchSite(host, hostname);
   }
 
+  let draftEnabled = false;
   try {
     const { draftMode } = await import("next/headers");
-    if ((await draftMode()).isEnabled) {
-      return resolveSiteByHost(requestHost);
-    }
+    draftEnabled = (await draftMode()).isEnabled;
   } catch {
     // A request store is not present during some test/tool executions.
   }
 
-  const host = normalizeHost(requestHost);
-  return resolvePublishedSiteForSearch(host, removePort(host));
+  // Keep fetch errors outside the request-store catch so they propagate.
+  if (draftEnabled) {
+    return fetchPublishedSearchSite(host, hostname);
+  }
+
+  return resolvePublishedSiteForSearch(host, hostname);
 }
 
 /**

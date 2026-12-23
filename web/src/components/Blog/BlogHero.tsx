@@ -1,5 +1,3 @@
-"use client";
-
 import { HeroBlock } from "mino-ui/blocks/HeroBlock";
 
 import type { CmsTaxonomyTerm } from "@/cms/types";
@@ -56,6 +54,7 @@ function getTaxonomySearchHref(
   return `${prefix}/search?q=${encodeURIComponent(query)}`;
 }
 
+/** Render blog metadata and Hero layout outside the client boundary. */
 export function BlogHero({
   title,
   summary,

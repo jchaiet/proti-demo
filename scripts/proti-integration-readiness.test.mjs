@@ -128,19 +128,23 @@ const cases = [
     assert: (rows) => {
       assert.equal(find(rows, "Form default webhook")?.level, "pass");
       assert.equal(find(rows, "Form abuse protection")?.level, "warn");
+      assert.match(
+        JSON.stringify(find(rows, "Form abuse protection")),
+        /Process-local rate limits are enabled/,
+      );
       assert.equal(find(rows, "Form rate-limit configuration"), undefined);
       assert.ok(rows.every(({ level }) => level !== "fail"));
     },
   },
   {
-    name: "stale Form Redis configuration only warns and never blocks production",
+    name: "retired Form Redis configuration is ignored",
     env: {
       ...validForm,
       FORM_UPSTASH_REDIS_REST_URL: "https://unused.example.test",
     },
     runtime: { NODE_ENV: "production" },
     assert: (rows) => {
-      assert.equal(find(rows, "Unused rate-limit settings")?.level, "warn");
+      assert.equal(find(rows, "Unused rate-limit settings"), undefined);
       assert.ok(rows.every(({ level }) => level !== "fail"));
     },
   },
@@ -182,12 +186,12 @@ const cases = [
     },
   },
   {
-    name: "only stale Poll Redis variables cause a warning, not a configured poll",
+    name: "retired Poll Redis configuration does not enable Polls",
     env: { POLL_UPSTASH_REDIS_REST_TOKEN: secret },
     runtime: { NODE_ENV: "production" },
     assert: (rows) => {
       assert.equal(find(rows, "Polls")?.level, "pass");
-      assert.equal(find(rows, "Unused rate-limit settings")?.level, "warn");
+      assert.equal(find(rows, "Unused rate-limit settings"), undefined);
       assert.ok(rows.every(({ level }) => level !== "fail"));
     },
   },
@@ -260,12 +264,41 @@ test("diagnostics never expose secrets, destination URLs or raw JSON", () => {
   }
 });
 
-test("legacy Redis variables are not exposed by the environment diagnostic", () => {
+test("retired Redis variables are excluded from the integration environment", () => {
   const hidden = "hidden-redis-rest-token-DO-NOT-PRINT";
   const rows = checkIntegrationReadiness(
     { ...validForm, FORM_UPSTASH_REDIS_REST_TOKEN: hidden },
     { NODE_ENV: "production" },
   );
-  assert.equal(find(rows, "Unused rate-limit settings")?.level, "warn");
+  assert.equal(find(rows, "Unused rate-limit settings"), undefined);
   assert.equal(JSON.stringify(rows).includes(hidden), false);
+  assert.equal(
+    integrationEnvironment({ FORM_UPSTASH_REDIS_REST_TOKEN: hidden })
+      .FORM_UPSTASH_REDIS_REST_TOKEN,
+    undefined,
+  );
+});
+
+test("default and named webhooks reject the same unsafe URLs as runtime", () => {
+  for (const url of [
+    "https://hooks.example.test/submit#fragment",
+    "https://hooks.example.test/a b",
+    "https://hooks.example.test\\other",
+    "https:hooks.example.test",
+    "https:///hooks.example.test",
+  ]) {
+    const rows = checkIntegrationReadiness({
+      ...validForm,
+      FORM_WEBHOOK_URL: url,
+      FORM_WEBHOOK_DESTINATIONS: JSON.stringify({ contact: { url, secret } }),
+    });
+    assert.equal(find(rows, "Form default webhook").level, "fail");
+    assert.equal(find(rows, "Form named webhooks").level, "fail");
+  }
+});
+
+test("legacy seed-compatible write token alone warns that Poll signing is missing", () => {
+  const rows = checkIntegrationReadiness({ SANITY_API_WRITE_TOKEN: secret });
+  assert.equal(find(rows, "Poll visitor signing").level, "warn");
+  assert.ok(rows.every(({ level }) => level !== "fail"));
 });

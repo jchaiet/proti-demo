@@ -19,6 +19,7 @@ const SOURCE_ROOT = path.resolve(
 const SCRIPTS = [
   "proti-init.mjs",
   "proti-seed.mjs",
+  "proti-sanity-api.mjs",
   "proti-check.mjs",
   "proti-integration-readiness.mjs",
   "proti-visual-init.mjs",
@@ -47,6 +48,14 @@ async function createFixture() {
       path.join(repo, "scripts", file),
     );
   }
+  const webhookValidator = "web/src/lib/forms/webhook-url.mjs";
+  await fs.mkdir(path.dirname(path.join(repo, webhookValidator)), {
+    recursive: true,
+  });
+  await fs.copyFile(
+    path.join(SOURCE_ROOT, webhookValidator),
+    path.join(repo, webhookValidator),
+  );
   for (const [dir, name] of [
     ["", "proti"],
     ["web", "web"],
@@ -230,6 +239,7 @@ async function runProject(
     env: {
       SANITY_API_READ_TOKEN: "",
       SANITY_API_WRITE_TOKEN: "",
+      SANITY_API_SEED_TOKEN: "",
       SANITY_REVALIDATE_SECRET: "",
       SANITY_STUDIO_PREVIEW_URL: "",
       CI: "",
@@ -373,11 +383,11 @@ test(
         originalWebEnv
           .replace(
             "SANITY_API_READ_TOKEN=",
-            "SANITY_API_READ_TOKEN=fixture-read",
+            "SANITY_API_READ_TOKEN=proti-fixture-read",
           )
           .replace(
             "SANITY_API_WRITE_TOKEN=",
-            "SANITY_API_WRITE_TOKEN=fixture-write",
+            "SANITY_API_WRITE_TOKEN=proti-fixture-write",
           )
           .replace(
             "SANITY_REVALIDATE_SECRET=",
@@ -387,7 +397,7 @@ test(
 
       const seed = await runProject(repo, "proti-seed.mjs", {
         args: ["--starter-content"],
-        env: { PROTI_SANITY_API_BASE_URL: sanity.baseUrl },
+        env: { NODE_ENV: "test", PROTI_SANITY_API_BASE_URL: sanity.baseUrl },
       });
       assert.equal(seed.code, 0, seed.stderr);
       const site = sanity.documents.get(SITE_ID);
@@ -407,7 +417,7 @@ test(
       const firstSeedDocumentCount = sanity.documents.size;
       const secondSeed = await runProject(repo, "proti-seed.mjs", {
         args: ["--starter-content"],
-        env: { PROTI_SANITY_API_BASE_URL: sanity.baseUrl },
+        env: { NODE_ENV: "test", PROTI_SANITY_API_BASE_URL: sanity.baseUrl },
       });
       assert.equal(secondSeed.code, 0, secondSeed.stderr);
       assert.equal(
@@ -417,7 +427,7 @@ test(
       );
 
       const checkBeforeVisual = await runProject(repo, "proti-check.mjs", {
-        env: { PROTI_SANITY_API_BASE_URL: sanity.baseUrl },
+        env: { NODE_ENV: "test", PROTI_SANITY_API_BASE_URL: sanity.baseUrl },
       });
       assert.equal(checkBeforeVisual.code, 0, checkBeforeVisual.stderr);
       assert.match(checkBeforeVisual.stdout, /Visual baselines.*Missing/);
@@ -461,7 +471,7 @@ test(
       );
       assert.equal(configure.code, 0, configure.stderr);
       const check = await runProject(repo, "proti-check.mjs", {
-        env: { PROTI_SANITY_API_BASE_URL: sanity.baseUrl },
+        env: { NODE_ENV: "test", PROTI_SANITY_API_BASE_URL: sanity.baseUrl },
       });
       assert.equal(check.code, 0, check.stderr);
       assert.match(check.stdout, /Proti is ready\./);
@@ -515,7 +525,7 @@ test(
       );
       assert.match(
         await fs.readFile(webEnvPath, "utf8"),
-        /SANITY_API_WRITE_TOKEN=fixture-write/,
+        /SANITY_API_WRITE_TOKEN=proti-fixture-write/,
       );
     } finally {
       await sanity.close();

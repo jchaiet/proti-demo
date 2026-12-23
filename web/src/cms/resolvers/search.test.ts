@@ -1,21 +1,28 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
+import type { SanityFetchOptions } from "@/sanity/fetch";
+import type { SearchContentOptions } from "@/cms/types/search";
+import {
+  SEARCH_CONTENT_QUERY,
+  SEARCH_SITE_SETTINGS_QUERY,
+  SEARCH_TAXONOMY_QUERY,
+} from "@/sanity/queries/search";
+
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   resolveSanityImagePreset: vi.fn(),
+  resolveSanityImageSrcSet: vi.fn(),
 }));
 
-vi.mock("@/sanity/client", () => ({
-  sanityClient: {
-    fetch: mocks.fetch,
-    withConfig: () => ({
-      fetch: mocks.fetch,
-    }),
-  },
+vi.mock("@/sanity/fetch", () => ({ sanityFetch: mocks.fetch }));
+vi.mock("@/sanity/queries/search-source", () => ({
+  canCachePublishedSearchSource: vi.fn(async () => false),
+  readCachedPublishedSearchSource: vi.fn(),
 }));
 
 vi.mock("@/cms/resolvers/image", () => ({
   resolveSanityImagePreset: mocks.resolveSanityImagePreset,
+  resolveSanityImageSrcSet: mocks.resolveSanityImageSrcSet,
 }));
 
 import { searchContent } from "./search";
@@ -41,37 +48,132 @@ const site: MockSite = {
 
 let documents: MockDocument[] = [];
 let taxonomy: MockTaxonomy[] = [];
+let draftDocuments: MockDocument[] = [];
+let draftModeEnabled = false;
 
 function installFetchMock(currentSite: MockSite | null = site) {
-  mocks.fetch.mockImplementation(async (query: string) => {
-    if (query.includes('"defaultIndexing"')) {
-      return currentSite;
-    }
-
-    if (
-      query.includes('_type in ["page", "article", "blog", "news", "resource"]')
-    ) {
-      return documents;
-    }
-
-    if (query.includes('_type == "taxonomy"')) {
-      return taxonomy;
-    }
-
-    throw new Error(`Unexpected Search query: ${query.slice(0, 80)}`);
-  });
+  mocks.fetch.mockImplementation(
+    async (
+      query: string,
+      _params: Record<string, unknown>,
+      options: SanityFetchOptions = {},
+    ) => {
+      // Model the fetch boundary here; fetch.test.ts covers real Draft Mode
+      // detection and the switch between the published and Live clients.
+      switch (query) {
+        case SEARCH_SITE_SETTINGS_QUERY:
+          return currentSite;
+        case SEARCH_CONTENT_QUERY:
+          return draftModeEnabled && options.perspective !== "published"
+            ? draftDocuments
+            : documents;
+        case SEARCH_TAXONOMY_QUERY:
+          return taxonomy;
+        default:
+          throw new Error(`Unexpected Search query: ${query.slice(0, 80)}`);
+      }
+    },
+  );
 }
 
 beforeEach(() => {
   mocks.fetch.mockReset();
   mocks.resolveSanityImagePreset.mockReset();
+  mocks.resolveSanityImageSrcSet.mockReset();
   mocks.resolveSanityImagePreset.mockImplementation(
     (_image: unknown, preset: string) => `resolved-${preset}-image`,
   );
 
   documents = [];
   taxonomy = [];
+  draftDocuments = [];
+  draftModeEnabled = false;
   installFetchMock();
+});
+
+const perspectiveOptions = {
+  siteId: "site-proti",
+  locale: "en-us",
+  query: "nutrition",
+} as const;
+
+const publishedPage = {
+  _id: "page-published",
+  _type: "page",
+  title: "Nutrition published",
+  locale: "en-us",
+  slug: "nutrition",
+  sections: [],
+};
+
+const draftPage = {
+  ...publishedPage,
+  _id: "page-draft-only",
+  title: "Nutrition draft only",
+  slug: "draft-nutrition",
+};
+
+function expectSearchFetchOptions(options: SanityFetchOptions) {
+  expect(mocks.fetch).toHaveBeenCalledTimes(3);
+  for (const query of [
+    SEARCH_SITE_SETTINGS_QUERY,
+    SEARCH_CONTENT_QUERY,
+    SEARCH_TAXONOMY_QUERY,
+  ]) {
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      query,
+      { siteId: "site-proti", locale: "en-us" },
+      options,
+    );
+  }
+}
+
+it.each([undefined, "published"] as const)(
+  "forces published Search reads even with a draft-aware fetch boundary (perspective %s)",
+  async (perspective) => {
+    documents = [publishedPage];
+    draftDocuments = [draftPage];
+    draftModeEnabled = true;
+
+    const response = await searchContent({
+      ...perspectiveOptions,
+      perspective,
+    });
+
+    expectSearchFetchOptions({ revalidate: 0, perspective: "published" });
+    expect(response.results.map((result) => result.id)).toEqual([
+      publishedPage._id,
+    ]);
+  },
+);
+
+it("lets editorial Document Lists request inherited perspective for all reads", async () => {
+  documents = [publishedPage];
+  draftDocuments = [draftPage];
+  draftModeEnabled = true;
+
+  const response = await searchContent({
+    ...perspectiveOptions,
+    perspective: "request",
+  });
+
+  expectSearchFetchOptions({ revalidate: 0 });
+  expect(response.results.map((result) => result.id)).toEqual([draftPage._id]);
+});
+
+it("does not force a draft perspective for editorial Document Lists outside preview", async () => {
+  documents = [publishedPage];
+  draftDocuments = [draftPage];
+
+  const response = await searchContent({
+    ...perspectiveOptions,
+    perspective: "request",
+  });
+
+  expectSearchFetchOptions({ revalidate: 0 });
+  expect(response.results.map((result) => result.id)).toEqual([
+    publishedPage._id,
+  ]);
 });
 
 it("does not query Sanity for a blank search term", async () => {
@@ -113,9 +215,8 @@ it("passes Site and locale into every Search data query", async () => {
     });
 
     expect(fetchOptions).toEqual({
-      next: {
-        revalidate: 0,
-      },
+      revalidate: 0,
+      perspective: "published",
     });
   }
 });
@@ -974,5 +1075,372 @@ it("sorts newest/oldest using raw ISO timestamps and paginates safely", async ()
   expect(oldest.results.map((result) => result.id)).toEqual([
     "blog-old",
     "blog-new",
+  ]);
+});
+
+const responsiveImage = {
+  asset: { _type: "reference", _ref: "image-example-1300x865-webp" },
+  crop: { top: 0.1, bottom: 0.1, left: 0.05, right: 0 },
+  hotspot: { x: 0.4, y: 0.5, width: 0.8, height: 0.8 },
+  alt: "Nutrition image",
+};
+
+function responsiveSearchDocuments() {
+  return [
+    {
+      ...publishedPage,
+      _id: "page-a",
+      title: "Nutrition A",
+      slug: "nutrition-a",
+      image: responsiveImage,
+    },
+    {
+      ...publishedPage,
+      _id: "page-b",
+      title: "Nutrition B",
+      slug: "nutrition-b",
+      image: { ...responsiveImage, alt: "Other image" },
+    },
+    {
+      ...publishedPage,
+      _id: "page-c",
+      title: "Nutrition C",
+      slug: "nutrition-c",
+    },
+  ];
+}
+
+it("retains the default Search and editorial listing image contract", async () => {
+  documents = responsiveSearchDocuments();
+  const response = await searchContent({
+    ...perspectiveOptions,
+    sort: "title-asc",
+  });
+  expect(response.results[0]).toMatchObject({
+    imageUrl: "resolved-card-image",
+    imageWidth: 960,
+    imageHeight: 540,
+  });
+  expect(response.results[0]).not.toHaveProperty("imageSrcSet");
+  expect(mocks.resolveSanityImageSrcSet).not.toHaveBeenCalled();
+});
+
+it("generates responsive candidates only for the selected results page", async () => {
+  documents = responsiveSearchDocuments();
+  mocks.resolveSanityImageSrcSet.mockReturnValue(
+    "https://cdn.example.com/image?w=320 320w",
+  );
+  const response = await searchContent({
+    ...perspectiveOptions,
+    includeResponsiveImages: true,
+    sort: "title-asc",
+    page: 2,
+    pageSize: 1,
+  });
+  expect(response.total).toBe(3);
+  expect(response.results).toHaveLength(1);
+  expect(response.results[0]).toMatchObject({
+    id: "page-b",
+    imageUrl: "resolved-card-image",
+    imageAlt: "Other image",
+    imageWidth: 960,
+    imageHeight: 540,
+    imageSrcSet: "https://cdn.example.com/image?w=320 320w",
+  });
+  expect(mocks.resolveSanityImageSrcSet).toHaveBeenCalledTimes(1);
+  expect(mocks.resolveSanityImageSrcSet).toHaveBeenCalledWith(
+    { ...responsiveImage, alt: "Other image" },
+    [320, 480, 640, 768, 960, 1200],
+    { aspectRatio: 16 / 9 },
+  );
+});
+
+it("does not emit responsive candidates without an image asset", async () => {
+  documents = [responsiveSearchDocuments()[2]];
+  const response = await searchContent({
+    ...perspectiveOptions,
+    includeResponsiveImages: true,
+  });
+  expect(response.results).toHaveLength(1);
+  expect(response.results[0]).not.toHaveProperty("imageSrcSet");
+  expect(mocks.resolveSanityImageSrcSet).not.toHaveBeenCalled();
+});
+
+it("preserves the fallback if no responsive candidates are available", async () => {
+  documents = [responsiveSearchDocuments()[0]];
+  mocks.resolveSanityImageSrcSet.mockReturnValue(undefined);
+  const response = await searchContent({
+    ...perspectiveOptions,
+    includeResponsiveImages: true,
+  });
+  expect(response.results[0]).toMatchObject({
+    imageUrl: "resolved-card-image",
+  });
+  expect(response.results[0]).not.toHaveProperty("imageSrcSet");
+});
+
+it("keeps snippets and ranking query-specific when the source is reused", async () => {
+  const longBody = `Alpha ${"neutral content ".repeat(25)}Omega`;
+  documents = [
+    {
+      ...publishedPage,
+      _id: "page-alpha",
+      title: "Alpha",
+      slug: "alpha",
+      sections: [{ _type: "contentBlock", body: longBody }],
+    },
+    {
+      ...publishedPage,
+      _id: "page-omega",
+      title: "Omega",
+      slug: "omega",
+      sections: [{ _type: "contentBlock", body: longBody }],
+    },
+  ];
+  const original = structuredClone(documents);
+  const alpha = await searchContent({ ...perspectiveOptions, query: "alpha" });
+  const omega = await searchContent({ ...perspectiveOptions, query: "omega" });
+  expect(alpha.results.map(({ id }) => id)).toEqual([
+    "page-alpha",
+    "page-omega",
+  ]);
+  expect(omega.results.map(({ id }) => id)).toEqual([
+    "page-omega",
+    "page-alpha",
+  ]);
+  const alphaSnippet = alpha.results[0].description;
+  const omegaSnippet = omega.results[1].description;
+  expect(alphaSnippet).toContain("Alpha");
+  expect(alphaSnippet).not.toContain("Omega");
+  expect(omegaSnippet).toContain("Omega");
+  expect(omegaSnippet).not.toContain("Alpha");
+  expect(documents).toEqual(original);
+});
+
+it("prepares the current visibility policy for each Search or editorial request", async () => {
+  documents = [
+    { ...publishedPage, _id: "page-public" },
+    {
+      ...publishedPage,
+      _id: "page-noindex",
+      slug: "noindex",
+      seo: { indexing: "noindex" },
+    },
+    {
+      ...publishedPage,
+      _id: "page-canonical",
+      slug: "canonical",
+      seo: { canonicalUrl: "https://example.com/other" },
+    },
+  ];
+  const publicResults = await searchContent(perspectiveOptions);
+  const editorialResults = await searchContent({
+    ...perspectiveOptions,
+    query: "",
+    includeAllOnEmptyQuery: true,
+    respectSeoVisibility: false,
+  });
+  const publicAgain = await searchContent(perspectiveOptions);
+  expect(publicResults.results.map(({ id }) => id)).toEqual(["page-public"]);
+  expect(editorialResults.results.map(({ id }) => id)).toEqual([
+    "page-public",
+    "page-noindex",
+    "page-canonical",
+  ]);
+  expect(publicAgain).toEqual(publicResults);
+});
+
+it("does not prepare images for documents that fail query matching", async () => {
+  documents = [
+    responsiveSearchDocuments()[0],
+    { ...responsiveSearchDocuments()[1], title: "Unrelated" },
+  ];
+  const response = await searchContent({
+    ...perspectiveOptions,
+    includeResponsiveImages: true,
+  });
+  expect(response.results.map(({ id }) => id)).toEqual(["page-a"]);
+  expect(mocks.resolveSanityImagePreset).toHaveBeenCalledTimes(1);
+  expect(mocks.resolveSanityImagePreset).toHaveBeenCalledWith(
+    responsiveImage,
+    "card",
+  );
+  expect(mocks.resolveSanityImageSrcSet).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { canonicalUrl: "#section", included: true },
+  { canonicalUrl: "nutrition/", included: true },
+  { canonicalUrl: "/health/nutrition", included: true },
+  {
+    canonicalUrl: "https://example.com/health/nutrition/#section",
+    included: true,
+  },
+  {
+    canonicalUrl: "https://example.com/health/nutrition?other=1",
+    included: false,
+  },
+  { canonicalUrl: "https://other.example/health/nutrition", included: false },
+  { canonicalUrl: "https://[", included: false },
+])(
+  "preserves Search's document-relative canonical policy ($canonicalUrl)",
+  async ({ canonicalUrl, included }) => {
+    documents = [
+      { _id: "parent", _type: "page", title: "Health", slug: "health" },
+      { ...publishedPage, parentId: "parent", seo: { canonicalUrl } },
+    ];
+    const response = await searchContent(perspectiveOptions);
+    expect(response.results.map((result) => result.href)).toEqual(
+      included ? ["/health/nutrition"] : [],
+    );
+  },
+);
+
+it("preserves Search's first-domain fallback rather than the sitemap fallback", async () => {
+  installFetchMock({ ...site, canonicalDomain: " ", domains: ["example.com"] });
+  documents = [
+    {
+      ...publishedPage,
+      seo: { canonicalUrl: "https://example.com/nutrition" },
+    },
+    { ...publishedPage, _id: "no-override", slug: "other" },
+  ];
+  const response = await searchContent(perspectiveOptions);
+  expect(response.results.map((result) => result.href)).toEqual(["/other"]);
+});
+
+it("preserves Search's existing homepage-ancestor handling and rejects incomplete chains", async () => {
+  documents = [
+    { _id: "home", _type: "page", title: "Home", isHomepage: true },
+    { ...publishedPage, parentId: "home" },
+    { ...publishedPage, _id: "missing", slug: "missing", parentId: "absent" },
+    { ...publishedPage, _id: "cycle", slug: "cycle", parentId: "drafts.cycle" },
+  ];
+  const response = await searchContent({
+    ...perspectiveOptions,
+    locale: "es-us",
+  });
+  expect(response.results.map((result) => result.href)).toEqual([
+    "/es-us/nutrition",
+  ]);
+});
+
+const customSortCases = [
+  { sort: "custom:date:asc", expected: ["a", "t", "z", "b", "m"] },
+  { sort: "custom:date:desc", expected: ["z", "t", "a", "b", "m"] },
+  { sort: "custom:title:asc", expected: ["a", "b", "m", "t", "z"] },
+  { sort: "custom:title:desc", expected: ["z", "t", "m", "b", "a"] },
+  { sort: "custom:content-type:asc", expected: ["b", "a", "m", "t", "z"] },
+  { sort: "custom:content-type:desc", expected: ["z", "t", "m", "a", "b"] },
+  { sort: "custom:file-type:asc", expected: ["a", "m", "z", "t", "b"] },
+  { sort: "custom:file-type:desc", expected: ["b", "z", "t", "m", "a"] },
+] as const;
+
+function customSortDocuments(): MockDocument[] {
+  return [
+    {
+      _id: "z",
+      _type: "resource",
+      title: "Zulu",
+      publishedAt: "2026-03-01",
+      fileType: "PDF",
+    },
+    {
+      _id: "a",
+      _type: "blog",
+      title: "alpha",
+      publishedAt: "2026-01-01",
+    },
+    {
+      _id: "b",
+      _type: "article",
+      title: "Bravo",
+      publishedAt: "invalid",
+      fileType: "ZIP",
+    },
+    { _id: "m", _type: "news", title: "Mike", fileType: "DOC" },
+    {
+      _id: "t",
+      _type: "page",
+      title: "Tango",
+      _updatedAt: "2026-02-01",
+      fileType: "pdf",
+    },
+  ].map((document) => ({
+    ...document,
+    slug: document._id,
+    locale: "en-us",
+    sections: [{ _type: "contentBlock", body: "nutrition" }],
+  }));
+}
+
+const customSortOptions = {
+  siteId: "site-proti",
+  locale: "en-us",
+  types: ["page", "article", "blog", "news", "resource"],
+  includeAllOnEmptyQuery: true,
+  perspective: "request",
+  respectSeoVisibility: false,
+  pageSize: 2,
+} satisfies Omit<SearchContentOptions, "query">;
+
+it.each(customSortCases)(
+  "sorts $sort across the entire eligible result set before pagination for browse and query",
+  async ({ sort, expected }) => {
+    documents = customSortDocuments();
+
+    for (const query of ["", "nutrition"]) {
+      const ids: string[] = [];
+      for (const page of [1, 2, 3]) {
+        const response = await searchContent({
+          ...customSortOptions,
+          query,
+          sort,
+          page,
+        });
+
+        expect(response.sort).toBe(sort);
+        expect(response.total).toBe(5);
+        expect(response.totalPages).toBe(3);
+        ids.push(...response.results.map((result) => result.id));
+      }
+      expect(ids).toEqual(expected);
+    }
+  },
+);
+
+it("applies custom ordering before the authored result limit and page clamp", async () => {
+  documents = customSortDocuments();
+
+  const response = await searchContent({
+    ...customSortOptions,
+    query: "",
+    sort: "custom:title:asc",
+    maxResults: 3,
+    page: 99,
+  });
+
+  expect(response.total).toBe(3);
+  expect(response.totalPages).toBe(2);
+  expect(response.page).toBe(2);
+  expect(response.results.map((result) => result.id)).toEqual(["m"]);
+});
+
+it("preserves the standard oldest policy for invalid and missing dates", async () => {
+  documents = customSortDocuments();
+
+  const response = await searchContent({
+    ...customSortOptions,
+    query: "",
+    sort: "oldest",
+    pageSize: 10,
+  });
+
+  expect(response.results.map((result) => result.id)).toEqual([
+    "b",
+    "m",
+    "a",
+    "t",
+    "z",
   ]);
 });

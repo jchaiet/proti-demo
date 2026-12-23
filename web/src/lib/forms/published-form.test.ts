@@ -54,7 +54,7 @@ describe("published form contract for conditional validation", () => {
     const params = {
       formKey: "test",
       blockKey: "block-1",
-      locale: "us-en",
+      locale: "en-us",
       siteId: "site",
     };
     expect(await findPublishedForm(params)).toEqual(form);
@@ -75,7 +75,7 @@ describe("published form contract for conditional validation", () => {
       await findPublishedForm({
         formKey: "x",
         blockKey: "a",
-        locale: "us-en",
+        locale: "en-us",
         siteId: "site",
       }),
     ).toBeNull();

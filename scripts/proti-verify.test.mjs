@@ -45,7 +45,10 @@ test("all presets use existing pnpm scripts and never update snapshots or deploy
 
 test("quick is offline and does not turn on fixtures", () => {
   const plan = createPlan("quick");
-  assert.equal(plan.length, 8);
+  assert.equal(plan.length, 9);
+  assert.ok(
+    plan.some(({ args }) => args.join(" ") === "--dir studio typecheck"),
+  );
   assert.ok(plan.some(({ args }) => args.includes("proti:blocks:check")));
   assert.ok(plan.every(({ env }) => !("PROTI_VISUAL_FIXTURES" in env)));
   assert.ok(plan.every(({ args }) => !argsContain({ args }, "build")));
@@ -69,7 +72,7 @@ test("fixture preset uses production build and only fixture-relevant Chromium te
 
 test("all builds fixtures once and follows them with visual and performance checks", () => {
   const plan = createPlan("all");
-  assert.equal(plan.length, 11);
+  assert.equal(plan.length, 12);
   assert.equal(plan.filter(({ args }) => args.at(-1) === "build").length, 1);
   assert.equal(plan.at(-1).env.PROTI_VISUAL_FIXTURES, "1");
   assert.equal(plan.at(-1).args.at(-1), "test:performance");

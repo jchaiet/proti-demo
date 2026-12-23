@@ -110,7 +110,7 @@ it("normalizes host/hostname when resolving a Site", async () => {
     },
     {
       next: {
-        revalidate: false,
+        revalidate: 300,
       },
     },
   );
@@ -540,4 +540,50 @@ it("disallows crawling for unknown hosts or Sites without an origin", async () =
       disallow: "/",
     },
   });
+});
+
+it.each([
+  "",
+  "https://example.com",
+  "example.com/path",
+  "example.com, other.test",
+])("does not query Sanity for invalid SEO host %s", async (host) => {
+  await expect(resolveSearchSiteByHost(host)).resolves.toBeNull();
+  await expect(buildSiteSitemap(host)).resolves.toEqual([]);
+  await expect(buildRobotsConfig(host)).resolves.toEqual({
+    rules: { userAgent: "*", disallow: "/" },
+  });
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it("continues to require absolute self-canonicals for sitemap entries", async () => {
+  state.pages = [
+    {
+      _id: "relative",
+      locale: "en-us",
+      slug: "relative",
+      seo: { canonicalUrl: "/relative" },
+    },
+    {
+      _id: "fragment",
+      locale: "en-us",
+      slug: "fragment",
+      seo: { canonicalUrl: "#section" },
+    },
+    {
+      _id: "invalid",
+      locale: "en-us",
+      slug: "invalid",
+      seo: { canonicalUrl: "https://[" },
+    },
+    {
+      _id: "valid",
+      locale: "en-us",
+      slug: "valid",
+      seo: { canonicalUrl: "https://example.com/valid/#section" },
+    },
+  ];
+  expect(
+    (await buildSiteSitemap("example.com")).map((entry) => entry.url),
+  ).toEqual(["https://example.com/valid"]);
 });

@@ -1,7 +1,11 @@
 const DRAFTS_PREFIX = 'drafts.'
 
+export function cleanRequiredId(id: string): string {
+  return id.replace(/^drafts\./, '')
+}
+
 export function cleanId(id?: string): string {
-  return id?.replace(/^drafts\./, '') ?? ''
+  return id == null ? '' : cleanRequiredId(id)
 }
 
 export function draftId(id?: string): string {

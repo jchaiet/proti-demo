@@ -1,82 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  parseSearchParams,
-  searchParamRecordToUrlSearchParams,
-} from "./params";
-
-describe("parseSearchParams", () => {
-  it("returns safe defaults", () => {
-    expect(parseSearchParams(new URLSearchParams())).toEqual({
-      query: "",
-      page: 1,
-      pageSize: 12,
-      types: ["page", "blog"],
-      taxonomy: [],
-      taxonomyMatch: "any",
-      sort: "relevance",
-    });
-  });
-
-  it("trims query text and parses filters", () => {
-    const params = new URLSearchParams(
-      "q=%20nutrition%20&page=2&pageSize=20&type=blog&pageSize=20&taxonomy=food,health&taxonomy=wellness&taxonomyMatch=all&sort=newest",
-    );
-
-    expect(parseSearchParams(params)).toEqual({
-      query: "nutrition",
-      page: 2,
-      pageSize: 20,
-      types: ["blog"],
-      taxonomy: ["food", "health", "wellness"],
-      taxonomyMatch: "all",
-      sort: "newest",
-    });
-  });
-
-  it("caps pageSize at 50 and rejects invalid values", () => {
-    expect(
-      parseSearchParams(
-        new URLSearchParams(
-          "page=-3&pageSize=999&type=unknown&taxonomyMatch=nope&sort=nope",
-        ),
-      ),
-    ).toEqual({
-      query: "",
-      page: 1,
-      pageSize: 50,
-      types: ["page", "blog"],
-      taxonomy: [],
-      taxonomyMatch: "any",
-      sort: "relevance",
-    });
-  });
-
-  it("accepts every Dynamic Document List content type", () => {
-    const result = parseSearchParams(
-      new URLSearchParams("type=page,article,blog,news,resource"),
-    );
-
-    expect(result.types).toEqual([
-      "page",
-      "article",
-      "blog",
-      "news",
-      "resource",
-    ]);
-  });
-
-  it("deduplicates content types and taxonomy values", () => {
-    const result = parseSearchParams(
-      new URLSearchParams(
-        "type=page,blog,page&taxonomy=nutrition&taxonomy=nutrition",
-      ),
-    );
-
-    expect(result.types).toEqual(["page", "blog"]);
-    expect(result.taxonomy).toEqual(["nutrition"]);
-  });
-});
+import { parsePositiveInt, searchParamRecordToUrlSearchParams } from "./params";
 
 describe("searchParamRecordToUrlSearchParams", () => {
   it("preserves repeated parameters", () => {
@@ -89,5 +13,34 @@ describe("searchParamRecordToUrlSearchParams", () => {
     expect(params.get("q")).toBe("nutrition");
     expect(params.getAll("taxonomy")).toEqual(["food", "health"]);
     expect(params.get("page")).toBe("2");
+  });
+
+  it("supports missing records and preserves empty scalar values", () => {
+    expect(searchParamRecordToUrlSearchParams().toString()).toBe("");
+
+    const params = searchParamRecordToUrlSearchParams({
+      q: "",
+      missing: undefined,
+      taxonomy: [],
+    });
+
+    expect(params.get("q")).toBe("");
+    expect(params.has("missing")).toBe(false);
+    expect(params.has("taxonomy")).toBe(false);
+  });
+});
+
+describe("parsePositiveInt", () => {
+  it.each([null, "", "0", "-2", "invalid"])(
+    "uses the supplied fallback for %s",
+    (value) => {
+      expect(parsePositiveInt(value, 12)).toBe(12);
+    },
+  );
+
+  it("preserves the existing base-10 parseInt behavior", () => {
+    expect(parsePositiveInt("2", 1)).toBe(2);
+    expect(parsePositiveInt(" 12items", 1)).toBe(12);
+    expect(parsePositiveInt("3.5", 1)).toBe(3);
   });
 });

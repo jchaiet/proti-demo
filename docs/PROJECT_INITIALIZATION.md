@@ -92,7 +92,7 @@ SANITY_REVALIDATE_SECRET=
 
 `SANITY_API_READ_TOKEN` is used by Draft Mode / Visual Editing.
 
-`SANITY_API_WRITE_TOKEN` is required by `proti:seed` and must have permission to create documents in the configured Sanity project.
+Prefer a distinct `SANITY_API_SEED_TOKEN` supplied only to the seed command environment. It must permit reads, creates and required updates in the configured dataset. `SANITY_API_WRITE_TOKEN` remains a legacy fallback; keep the deployed Poll credential separate. See [Sanity token permissions](SANITY_TOKEN_PERMISSIONS.md) for a safe interactive invocation.
 
 Before seeding, validate the generated local configuration without a network request:
 
@@ -164,7 +164,7 @@ After seeding, open Studio and ensure the Site and default-locale homepage are *
 pnpm proti:check
 ```
 
-The check is read-only. It verifies:
+The check is read-only. It uses `SANITY_API_READ_TOKEN` if present, otherwise anonymous access; it never falls back to a write or provisioning token. It verifies:
 
 - `proti.config.json`
 - Web environment alignment
@@ -287,3 +287,7 @@ The initializer does not:
 - deploy Studio or Web
 - create translated content
 - create opinionated demo content
+
+### Configuration templates and security preflight
+
+The initializer manages core settings; use `web/.env.example` and `studio/.env.example` as references for optional features without replacing existing local files. Prefer a CLI-only `SANITY_API_SEED_TOKEN` for provisioning. Run `pnpm proti:env:check` before building, and `pnpm proti:check` after seeding. See [Environment preflight](ENVIRONMENT_PREFLIGHT.md).

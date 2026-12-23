@@ -41,7 +41,7 @@ describe("resolveNavigation", () => {
       },
       {
         next: {
-          revalidate: false,
+          revalidate: 300,
         },
       },
     );
@@ -70,7 +70,7 @@ describe("resolveNavigation", () => {
       },
       {
         next: {
-          revalidate: false,
+          revalidate: 300,
         },
       },
     );

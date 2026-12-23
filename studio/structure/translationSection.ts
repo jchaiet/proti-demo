@@ -1,16 +1,11 @@
 import type {StructureBuilder} from 'sanity/structure'
 
+import {cleanRequiredId as cleanId} from '../schemaTypes/utils/sanityIds'
+import {structureId} from './structureId'
+
 type Site = {
   _id: string
   name?: string
-}
-
-function cleanId(id: string): string {
-  return id.replace(/^drafts\./, '')
-}
-
-function structureId(value: string): string {
-  return value.replace(/[^a-zA-Z0-9_-]/g, '-')
 }
 
 function translationTypeList(

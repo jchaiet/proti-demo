@@ -2,6 +2,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
+import { getSanityApiBaseUrl } from "./proti-sanity-api.mjs";
+
 const ROOT = process.cwd();
 const API_VERSION = "2026-08-21";
 
@@ -84,36 +86,24 @@ async function readLocalWebEnv() {
   }
 }
 
-function getApiBaseUrl(projectId) {
-  const override = process.env.PROTI_SANITY_API_BASE_URL?.trim();
-
-  if (override) {
-    return override.replace(/\/+$/, "");
-  }
-
-  return `https://${projectId}.api.sanity.io`;
-}
-
-async function responseError(response) {
-  const body = await response.text();
-
+function responseError(response) {
   if (response.status === 401) {
     return new Error(
-      "Sanity rejected SANITY_API_WRITE_TOKEN. Verify that the token is valid for this project.",
+      "Sanity rejected the provisioning credential. Verify that SANITY_API_SEED_TOKEN (preferred) or SANITY_API_WRITE_TOKEN (legacy) is valid for this project.",
     );
   }
 
   if (response.status === 403) {
     return new Error(
       [
-        "SANITY_API_WRITE_TOKEN does not have permission to create documents.",
-        'Use an Editor-capable token for this Sanity project, update web/.env.local, and run "pnpm proti:seed" again.',
+        "The provisioning credential does not have permission to create documents or perform required seed updates.",
+        'Use an Editor-capable token for this Sanity project via SANITY_API_SEED_TOKEN in the command environment, and run "pnpm proti:seed" again.',
       ].join(" "),
     );
   }
 
   return new Error(
-    `Sanity request failed: ${response.status}${body ? ` ${body}` : ""}`,
+    `Sanity request failed: ${response.status}. Upstream response details omitted.`,
   );
 }
 
@@ -146,6 +136,7 @@ async function sanityQuery({ apiBaseUrl, dataset, token, query, params = {} }) {
     `${apiBaseUrl}/v${API_VERSION}/data/query/${dataset}`,
     {
       method: "POST",
+      redirect: "error",
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
@@ -155,10 +146,12 @@ async function sanityQuery({ apiBaseUrl, dataset, token, query, params = {} }) {
         params,
       }),
     },
-  );
+  ).catch(() => {
+    throw new Error("Unable to reach the Sanity API.");
+  });
 
   if (!response.ok) {
-    throw await responseError(response);
+    throw responseError(response);
   }
 
   const payload = await response.json();
@@ -175,16 +168,19 @@ async function sanityMutate({ apiBaseUrl, dataset, token, mutations }) {
     `${apiBaseUrl}/v${API_VERSION}/data/mutate/${dataset}?returnIds=true`,
     {
       method: "POST",
+      redirect: "error",
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ mutations }),
     },
-  );
+  ).catch(() => {
+    throw new Error("Unable to reach the Sanity API.");
+  });
 
   if (!response.ok) {
-    throw await responseError(response);
+    throw responseError(response);
   }
 }
 
@@ -522,18 +518,20 @@ const config = await readRequiredJson(path.join(ROOT, "proti.config.json"));
 const localEnv = await readLocalWebEnv();
 
 /*
- * The shell environment intentionally wins when explicitly provided.
- * This keeps CI/one-off command overrides possible while web/.env.local
- * remains the normal local-development source.
+ * Prefer the CLI-only provisioning credential. Never load it from Web dotenv.
+ * Keep the existing write-token path for backward-compatible local seeding.
  */
+const seedToken = process.env.SANITY_API_SEED_TOKEN?.trim();
 const token =
-  process.env.SANITY_API_WRITE_TOKEN || localEnv.SANITY_API_WRITE_TOKEN;
+  seedToken ||
+  process.env.SANITY_API_WRITE_TOKEN?.trim() ||
+  localEnv.SANITY_API_WRITE_TOKEN?.trim();
 
 if (!token) {
   throw new Error(
     [
-      "SANITY_API_WRITE_TOKEN is required.",
-      "Add an Editor-capable token to web/.env.local or provide it to this command's environment.",
+      "SANITY_API_SEED_TOKEN (preferred) or SANITY_API_WRITE_TOKEN (legacy) is required.",
+      "Provide an Editor-capable provisioning token to this command's environment.",
     ].join(" "),
   );
 }
@@ -557,7 +555,13 @@ if (
   );
 }
 
-const apiBaseUrl = getApiBaseUrl(projectId);
+if (!seedToken) {
+  console.warn(
+    "Using SANITY_API_WRITE_TOKEN for legacy seeding. Prefer a separate CLI-only SANITY_API_SEED_TOKEN.",
+  );
+}
+
+const apiBaseUrl = getSanityApiBaseUrl(projectId, token);
 const siteId = `site-${site.key}`;
 
 const existingSite = await sanityQuery({

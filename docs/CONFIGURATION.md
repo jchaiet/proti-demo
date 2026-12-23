@@ -2,6 +2,8 @@
 
 Proti's configuration has distinct **project**, **Web**, **Studio shared**, **Studio mode-specific**, and **test/CI** layers. Avoid putting a variable in the wrong file: we previously saw Production Presentation point at localhost because a shared/CI preview URL overrode the production file.
 
+See the [Environment and Secret Inventory](ENVIRONMENT_INVENTORY.md) for the complete source-derived variable list, feature requirements, timing and credential boundaries.
+
 ## Project record: `proti.config.json`
 
 Created by `pnpm proti:init --new-project` in an independent clean clone; the starter includes `proti.config.example.json`. The record stores names, Sanity IDs, Site key, locale list, allowed **hostnames**, canonical hostname, and Web/Studio preview URLs. It contains no API tokens and should be committed after review.
@@ -20,29 +22,38 @@ Initial `site.domains` automatically includes `localhost`. Keep `proti.config.js
 
 ## Web: `web/.env.local` (secret; ignored)
 
-| Variable                   | Purpose                                 | Exposure               |
-| -------------------------- | --------------------------------------- | ---------------------- |
-| `NEXT_SANITY_PROJECT_ID`   | Web Content Lake project                | Public configuration   |
-| `NEXT_SANITY_DATASET`      | Dataset                                 | Public configuration   |
-| `NEXT_SANITY_STUDIO_URL`   | Actual Studio origin for visual editing | Public configuration   |
-| `SANITY_API_READ_TOKEN`    | Draft Mode/private server reads         | **Server-only secret** |
-| `SANITY_API_WRITE_TOKEN`   | Server-side writes (e.g., Poll, seed)   | **Server-only secret** |
-| `SANITY_REVALIDATE_SECRET` | Verify signed Sanity webhook requests   | **Server-only secret** |
+Use `web/.env.example` for a new setup, or merge only missing entries into existing local configuration. Do not overwrite working secrets. `SANITY_API_SEED_TOKEN` is CLI-only, not a Web dotenv entry. Redis is not required; obsolete rate-limit helpers and settings were removed in Batch 2A. `POLL_VISITOR_SECRET` is required with the write token when voting is enabled; generate a distinct stable secret with `openssl rand -hex 32`. Production Poll POSTs also require `POLL_ALLOWED_ORIGINS`.
 
-Keep API tokens and the webhook secret out of `NEXT_PUBLIC_*`, Git, and screenshots/logs. Production equivalents must be configured separately in **Vercel**; GitHub Actions secrets are not automatically copied there. Forms may require additional `FORM_WEBHOOK_DESTINATIONS` server-side configuration for webhook destinations; see [Multiple Form Webhooks](FORMS_WEBOOK_ROUTING.md). Before deploying, run `pnpm proti:env:check --target=web --mode=production` with the actual deployment environment exported: the offline preflight validates webhook JSON shape, origin lists, and Poll signing configuration without exposing secret values. The feature integrations remain optional.
+| Variable                    | Purpose                                                                                         | Exposure                                                   |
+| --------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `NEXT_SANITY_PROJECT_ID`    | Web Content Lake project                                                                        | Public configuration                                       |
+| `NEXT_SANITY_DATASET`       | Dataset                                                                                         | Public configuration                                       |
+| `NEXT_SANITY_STUDIO_URL`    | Actual Studio origin for visual editing                                                         | Public configuration                                       |
+| `PROTI_CSP_MODE`            | Optional build-time mode (`enforce` or `report-only`); defaults to enforce in production builds | Public configuration                                       |
+| `PROTI_CSP_ALLOWED_ORIGINS` | Optional directive-specific origin JSON for CSP                                                 | Public configuration                                       |
+| `PROTI_CSP_REPORT_LOGGING`  | Optional temporary local CSP report summaries (`1` enables; unset disables)                     | Server-only configuration                                  |
+| `SANITY_API_READ_TOKEN`     | Draft Mode/draft and raw reads; Live preview                                                    | **Secret; shared with Draft Mode browsers by Sanity Live** |
+| `SANITY_API_WRITE_TOKEN`    | Poll reads/writes; legacy seed fallback                                                         | **Server-only secret**                                     |
+| `SANITY_API_SEED_TOKEN`     | Optional CLI-only provisioning credential; do not deploy                                        | **Secret**                                                 |
+| `SANITY_REVALIDATE_SECRET`  | Verify signed Sanity webhook requests                                                           | **Server-only secret**                                     |
 
-When rerunning `pnpm proti:init` in an already initialized independent project, the initializer updates the Web/Studio environment keys shown here but preserves other `.env.local` variables and comments (for example Form webhook and Poll configuration). It does not reconfigure production secrets stored in Vercel. Review the values before rerunning initialization against a different Sanity project.
+Keep API tokens and the webhook secret out of `NEXT_PUBLIC_*`, `SANITY_STUDIO_*`, Git, and screenshots/logs. The current Live configuration explicitly supplies the read token as `browserToken` in Draft Mode; use a dedicated read-only Viewer-equivalent credential. Published queries use the tokenless base client, so a private dataset is not automatically supported. Production equivalents must be configured separately in **Vercel**; GitHub Actions secrets are not automatically copied there. Forms may require additional `FORM_WEBHOOK_DESTINATIONS` server-side configuration for webhook destinations; see [Multiple Form Webhooks](FORMS_WEBOOK_ROUTING.md). Before deploying, run `pnpm proti:env:check --target=web --mode=production` with the actual deployment environment exported: the offline preflight validates webhook JSON shape, origin lists, and Poll signing configuration without exposing secret values. The feature integrations remain optional. See [Sanity token permissions](SANITY_TOKEN_PERMISSIONS.md) for role selection, CLI-only seeding, and migration.
+
+The candidate CSP uses `NEXT_SANITY_PROJECT_ID` and `NEXT_SANITY_STUDIO_URL` at Web build time. Optional `PROTI_CSP_ALLOWED_ORIGINS` adds only reviewed exact origins to individual directives; see [Security Headers](SECURITY_HEADERS.md) for the format, local testing and limitations. `PROTI_CSP_MODE` defaults to `enforce` in production builds and `report-only` otherwise; blank or whitespace-only values select the default, and invalid nonempty values fail configuration. Rebuild after changing the mode or origin settings. The receiver accepts reports without logging by default; `PROTI_CSP_REPORT_LOGGING=1` enables bounded local diagnostics at server runtime (restart after changes). Keep it off for normal production.
+
+When rerunning `pnpm proti:init` in an already initialized independent project, the initializer updates its managed Web/Studio environment keys but preserves other `.env.local` variables and comments (for example Form webhook and Poll configuration). It does not reconfigure production secrets stored in Vercel. Review the values before rerunning initialization against a different Sanity project.
 
 ## Studio shared values: `studio/.env.local` (ignored)
 
-| Variable                   | Purpose                                                    |
-| -------------------------- | ---------------------------------------------------------- |
-| `SANITY_STUDIO_PROJECT_ID` | Studio Sanity project (matches Web)                        |
-| `SANITY_STUDIO_DATASET`    | Studio dataset (matches Web)                               |
-| `SANITY_STUDIO_TITLE`      | Display title                                              |
-| `SANITY_STUDIO_APP_ID`     | Optional deployment App ID; read by `studio/sanity.cli.ts` |
+| Variable                                  | Purpose                                                    |
+| ----------------------------------------- | ---------------------------------------------------------- |
+| `SANITY_STUDIO_PROJECT_ID`                | Studio Sanity project (matches Web)                        |
+| `SANITY_STUDIO_DATASET`                   | Studio dataset (matches Web)                               |
+| `SANITY_STUDIO_TITLE`                     | Display title                                              |
+| `SANITY_STUDIO_APP_ID`                    | Optional deployment App ID; read by `studio/sanity.cli.ts` |
+| `SANITY_STUDIO_FORM_WEBHOOK_DESTINATIONS` | Optional public authoring destination keys and labels      |
 
-The CLI reads project/dataset/App ID from the environment instead of hardcoded demo IDs. Keep **`SANITY_STUDIO_PREVIEW_URL` out of `studio/.env.local`**: it belongs in one of the mode files below.
+Use `studio/.env.example` as the shared template. Every `SANITY_STUDIO_*` value is browser-visible configuration, not a place to store secrets. The CLI reads project/dataset/App ID from the environment instead of hardcoded demo IDs. Keep **`SANITY_STUDIO_PREVIEW_URL` out of `studio/.env.local`**: it belongs in one of the mode files below.
 
 ## Studio Presentation: mode-specific public URL files
 

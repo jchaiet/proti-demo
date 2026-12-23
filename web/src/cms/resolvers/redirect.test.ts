@@ -103,7 +103,7 @@ describe("resolveRedirect", () => {
       },
       {
         next: {
-          revalidate: false,
+          revalidate: 300,
         },
       },
     );

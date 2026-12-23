@@ -1,7 +1,7 @@
 {
   "name": "proti-demo-studio",
   "private": true,
-  "version": "0.8.1",
+  "version": "0.9.1",
   "main": "package.json",
   "license": "UNLICENSED",
   "scripts": {
@@ -10,7 +10,8 @@
     "deploy-graphql": "sanity graphql deploy",
     "dev": "sanity dev",
     "start": "sanity preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "keywords": [
     "sanity"

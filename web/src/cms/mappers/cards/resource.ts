@@ -8,13 +8,23 @@ import {
   resolveSanityImageSrcSet,
 } from "@/cms/resolvers/image";
 
+import { SANITY_RESPONSIVE_WIDTHS } from "@/cms/resolvers/image-widths";
+import { getLazyImageSizes } from "../responsive-image-sizes";
+
 import { resolveLink } from "@/cms/resolvers/link";
 
 export async function mapResourceCard(
   card: CmsResourceCard,
 ): Promise<ResourceCardProps> {
   const resolvedLink = card.link ? await resolveLink(card.link) : undefined;
-  const imageDimensions = resolveSanityImageDimensions(card.image);
+  const imageUrl = resolveSanityImage(card.image, { width: 960 });
+  const imageDimensions = imageUrl
+    ? resolveSanityImageDimensions(card.image)
+    : undefined;
+
+  const imageSrcSet = imageUrl
+    ? resolveSanityImageSrcSet(card.image, SANITY_RESPONSIVE_WIDTHS.standard)
+    : undefined;
 
   return {
     title: card.title,
@@ -23,14 +33,11 @@ export async function mapResourceCard(
 
     href: resolvedLink?.href,
 
-    imageUrl: resolveSanityImage(card.image, { width: 960 }),
+    imageUrl,
 
-    imageSrcSet: resolveSanityImageSrcSet(
-      card.image,
-      [320, 480, 640, 768, 960, 1200],
-    ),
+    imageSrcSet,
 
-    imageSizes: "(max-width: 767px) 100vw, (max-width: 1100px) 50vw, 33vw",
+    imageSizes: getLazyImageSizes(imageSrcSet, imageDimensions),
 
     imageAlt: card.image?.alt ?? "",
     imageWidth: imageDimensions?.width,

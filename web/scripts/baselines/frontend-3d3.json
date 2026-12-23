@@ -1,0 +1,147 @@
+{
+  "label": "3D.3 accepted historical measurements (pre-3D.4 experiments)",
+  "policy": {
+    "sizeGrowthPercent": 5,
+    "timingGrowthPercent": 20
+  },
+  "bundle": {
+    "benchmark": "proti-route-bundle-v1",
+    "capturedAt": "2026-12-10T11:51:07.821Z",
+    "nodeVersion": "v24.19.0",
+    "browserVersion": "153.0.8010.12",
+    "origin": "http://localhost:3000",
+    "profiles": ["desktop", "mobile"],
+    "samplesPerCase": 3,
+    "settleMs": 2000,
+    "build": {
+      "js": {
+        "files": 41,
+        "bytes": 1744075,
+        "gzip": 564063,
+        "brotli": 484904
+      },
+      "css": {
+        "files": 21,
+        "bytes": 285807,
+        "gzip": 50483,
+        "brotli": 43115
+      }
+    },
+    "cases": [
+      {
+        "path": "/",
+        "profile": "desktop",
+        "requests": 14,
+        "uniqueFiles": 14,
+        "transferBytes": 191831,
+        "encodedBytes": 187631,
+        "decodedBytes": 616850,
+        "zeroTransferRequests": 0
+      },
+      {
+        "path": "/search",
+        "profile": "desktop",
+        "requests": 15,
+        "uniqueFiles": 15,
+        "transferBytes": 192280,
+        "encodedBytes": 187780,
+        "decodedBytes": 616999,
+        "zeroTransferRequests": 0
+      },
+      {
+        "path": "/search?q=first",
+        "profile": "desktop",
+        "requests": 15,
+        "uniqueFiles": 15,
+        "transferBytes": 192280,
+        "encodedBytes": 187780,
+        "decodedBytes": 616999,
+        "zeroTransferRequests": 0
+      },
+      {
+        "path": "/es-us",
+        "profile": "desktop",
+        "requests": 14,
+        "uniqueFiles": 14,
+        "transferBytes": 191831,
+        "encodedBytes": 187631,
+        "decodedBytes": 616850,
+        "zeroTransferRequests": 0
+      },
+      {
+        "path": "/",
+        "profile": "mobile",
+        "requests": 14,
+        "uniqueFiles": 14,
+        "transferBytes": 191831,
+        "encodedBytes": 187631,
+        "decodedBytes": 616850,
+        "zeroTransferRequests": 0
+      },
+      {
+        "path": "/search",
+        "profile": "mobile",
+        "requests": 15,
+        "uniqueFiles": 15,
+        "transferBytes": 192280,
+        "encodedBytes": 187780,
+        "decodedBytes": 616999,
+        "zeroTransferRequests": 0
+      },
+      {
+        "path": "/search?q=first",
+        "profile": "mobile",
+        "requests": 15,
+        "uniqueFiles": 15,
+        "transferBytes": 192280,
+        "encodedBytes": 187780,
+        "decodedBytes": 616999,
+        "zeroTransferRequests": 0
+      },
+      {
+        "path": "/es-us",
+        "profile": "mobile",
+        "requests": 14,
+        "uniqueFiles": 14,
+        "transferBytes": 191831,
+        "encodedBytes": 187631,
+        "decodedBytes": 616850,
+        "zeroTransferRequests": 0
+      }
+    ]
+  },
+  "http": {
+    "benchmark": "proti-published-http-v1",
+    "capturedAt": "2026-12-10T11:51:50.535Z",
+    "nodeVersion": "v24.19.0",
+    "origin": "http://localhost:3000",
+    "samplesPerPath": 5,
+    "warmupPerPath": 1,
+    "delayMs": 250,
+    "requiredNoStore": true,
+    "verifiedRsc": true,
+    "cases": [
+      {
+        "path": "/",
+        "ttfbMs": 41.6,
+        "totalMs": 44.8,
+        "decodedHtmlBytes": 45932,
+        "decodedRscBytes": 25624
+      },
+      {
+        "path": "/search",
+        "ttfbMs": 39.6,
+        "totalMs": 42.7,
+        "decodedHtmlBytes": 52340,
+        "decodedRscBytes": 27083
+      },
+      {
+        "path": "/es-us",
+        "ttfbMs": 28,
+        "totalMs": 30.5,
+        "decodedHtmlBytes": 35606,
+        "decodedRscBytes": 22757
+      }
+    ]
+  }
+}

@@ -1,3 +1,5 @@
+import { readBoundedRequestBody } from "@/lib/security/request-body";
+
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 const OPTION_ID = /^[A-Za-z0-9_]{1,128}$/;
 
@@ -6,12 +8,13 @@ export type PollVote = {
   locale: string;
   pollKey: string;
   optionId: string;
+  attemptId?: string;
 };
 
 export function parsePollVote(body: unknown): PollVote | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const value = body as Record<string, unknown>;
-  const allowed = ["siteId", "locale", "pollKey", "optionId"];
+  const allowed = ["siteId", "locale", "pollKey", "optionId", "attemptId"];
   if (Object.keys(value).some((key) => !allowed.includes(key))) return null;
   if (
     ![value.siteId, value.locale, value.pollKey].every(
@@ -21,36 +24,29 @@ export function parsePollVote(body: unknown): PollVote | null {
     return null;
   if (typeof value.optionId !== "string" || !OPTION_ID.test(value.optionId))
     return null;
+  if (
+    Object.hasOwn(value, "attemptId") &&
+    (typeof value.attemptId !== "string" ||
+      !/^[a-f0-9]{32}$/.test(value.attemptId))
+  )
+    return null;
   return value as PollVote;
 }
 
 export async function readPollVoteBody(
   request: Request,
   maxBytes = 2048,
-): Promise<{ status: "ok"; value: unknown } | { status: "invalid" | "large" }> {
-  const declared = request.headers.get("content-length");
-  if (declared && (!/^\d+$/.test(declared) || Number(declared) > maxBytes)) {
-    return { status: "large" };
-  }
-  const reader = request.body?.getReader();
-  if (!reader) return { status: "invalid" };
-  let size = 0;
-  const chunks: Uint8Array[] = [];
+  timeoutMs = 10_000,
+): Promise<
+  { status: "ok"; value: unknown } | { status: "invalid" | "large" | "timeout" }
+> {
+  const body = await readBoundedRequestBody(request, maxBytes, timeoutMs);
+  if (body.status !== "ok") return body;
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > maxBytes) {
-        await reader.cancel().catch(() => undefined);
-        return { status: "large" };
-      }
-      chunks.push(value);
-    }
     return {
       status: "ok",
       value: JSON.parse(
-        Buffer.concat(chunks, size).toString("utf8"),
+        new TextDecoder("utf-8", { fatal: true }).decode(body.bytes),
       ) as unknown,
     };
   } catch {

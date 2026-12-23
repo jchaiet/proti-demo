@@ -29,7 +29,7 @@ vi.mock("@/sanity/client", () => ({
   },
 }));
 
-vi.mock("@/sanity/live", () => ({
+vi.mock("./live", () => ({
   liveSanityFetch: mocks.liveFetch,
   SanityLive: vi.fn(() => null),
 }));
@@ -39,7 +39,9 @@ import { sanityFetch } from "./fetch";
 describe("sanityFetch", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.SANITY_API_READ_TOKEN = "viewer-token";
+    vi.stubEnv("SANITY_API_READ_TOKEN", "viewer-token");
+    vi.stubEnv("SANITY_API_WRITE_TOKEN", "poll-token");
+    vi.stubEnv("SANITY_API_SEED_TOKEN", "provisioning-token");
   });
 
   afterEach(() => {
@@ -58,7 +60,7 @@ describe("sanityFetch", () => {
       { id: "one" },
       {
         next: {
-          revalidate: false,
+          revalidate: 300,
         },
       },
     );
@@ -83,12 +85,29 @@ describe("sanityFetch", () => {
     );
   });
 
+  it("honors explicit published revalidation overrides, including false", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    mocks.draftMode.mockResolvedValue({ isEnabled: false });
+    mocks.baseFetch.mockResolvedValue(null);
+
+    for (const revalidate of [15, false, 0] as const) {
+      await sanityFetch("*[]", {}, { revalidate });
+      expect(mocks.baseFetch).toHaveBeenLastCalledWith(
+        "*[]",
+        {},
+        {
+          next: { revalidate },
+        },
+      );
+    }
+  });
+
   it("bypasses the published Data Cache during local development", async () => {
     vi.stubEnv("NODE_ENV", "development");
     mocks.draftMode.mockResolvedValue({ isEnabled: false });
     mocks.baseFetch.mockResolvedValue({ title: "Fresh local publish" });
 
-    await sanityFetch("*[]");
+    await sanityFetch("*[]", {}, { revalidate: false });
 
     expect(mocks.baseFetch).toHaveBeenCalledWith(
       "*[]",
@@ -99,6 +118,36 @@ describe("sanityFetch", () => {
         },
       },
     );
+  });
+
+  // First draft read in this suite: exercise a cold lazy module load with
+  // multiple simultaneous callers, without preloading the mock.
+  it("inherits Draft Mode for concurrent request-scoped reads without Stega", async () => {
+    mocks.draftMode.mockResolvedValue({ isEnabled: true });
+    mocks.liveFetch.mockImplementation(
+      async ({ query }: { query: string }) => ({
+        data: { query },
+      }),
+    );
+
+    const queries = ["site-query", "content-query", "taxonomy-query"];
+    const params = { siteId: "site-proti", locale: "en-us" };
+    const results = await Promise.all(
+      queries.map((query) => sanityFetch(query, params, { revalidate: 0 })),
+    );
+
+    expect(mocks.draftMode).toHaveBeenCalledTimes(3);
+    expect(mocks.baseFetch).not.toHaveBeenCalled();
+    expect(mocks.liveFetch).toHaveBeenCalledTimes(3);
+    for (const query of queries) {
+      expect(mocks.liveFetch).toHaveBeenCalledWith({
+        query,
+        params,
+        perspective: "drafts",
+        stega: false,
+      });
+    }
+    expect(results).toEqual(queries.map((query) => ({ query })));
   });
 
   it("uses Sanity Live with the drafts perspective during visual editing", async () => {
@@ -126,6 +175,50 @@ describe("sanityFetch", () => {
     });
   });
 
+  it("isolates concurrent published and editorial reads during Draft Mode", async () => {
+    mocks.draftMode.mockResolvedValue({ isEnabled: true });
+    mocks.baseFetch.mockResolvedValue({ title: "Published" });
+    mocks.liveFetch.mockResolvedValue({ data: { title: "Draft" } });
+
+    const results = await Promise.all([
+      sanityFetch(
+        "published-query",
+        {},
+        {
+          perspective: "published",
+          revalidate: 0,
+        },
+      ),
+      sanityFetch("editorial-query", {}, { revalidate: 0 }),
+    ]);
+
+    expect(results).toEqual([{ title: "Published" }, { title: "Draft" }]);
+    expect(mocks.baseFetch).toHaveBeenCalledTimes(1);
+    expect(mocks.baseFetch).toHaveBeenCalledWith(
+      "published-query",
+      {},
+      {
+        next: { revalidate: 0 },
+      },
+    );
+    expect(mocks.liveFetch).toHaveBeenCalledTimes(1);
+    expect(mocks.liveFetch).toHaveBeenCalledWith({
+      query: "editorial-query",
+      params: {},
+      perspective: "drafts",
+      stega: false,
+    });
+  });
+
+  it("falls back to published reads when no Next.js request store is available", async () => {
+    mocks.draftMode.mockRejectedValue(new Error("No request store"));
+    mocks.baseFetch.mockResolvedValue({ title: "Published" });
+
+    await expect(sanityFetch("*[]")).resolves.toEqual({ title: "Published" });
+    expect(mocks.baseFetch).toHaveBeenCalledTimes(1);
+    expect(mocks.liveFetch).not.toHaveBeenCalled();
+  });
+
   it("keeps forced published reads on the normal client during Draft Mode", async () => {
     mocks.draftMode.mockResolvedValue({ isEnabled: true });
     mocks.baseFetch.mockResolvedValue({ title: "Published" });
@@ -145,7 +238,7 @@ describe("sanityFetch", () => {
       {},
       {
         next: {
-          revalidate: false,
+          revalidate: 300,
         },
       },
     );
@@ -207,7 +300,7 @@ describe("sanityFetch", () => {
 
   it("requires a Viewer token when Draft Mode is reading drafts", async () => {
     mocks.draftMode.mockResolvedValue({ isEnabled: true });
-    delete process.env.SANITY_API_READ_TOKEN;
+    vi.stubEnv("SANITY_API_READ_TOKEN", "");
 
     await expect(sanityFetch("*[]")).rejects.toThrow("SANITY_API_READ_TOKEN");
     expect(mocks.baseFetch).not.toHaveBeenCalled();

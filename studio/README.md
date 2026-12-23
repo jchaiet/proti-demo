@@ -122,7 +122,7 @@ Example:
 
 ```text
 English: /products/widget
-Spanish: /us-es/products/widget
+Spanish: /es-us/products/widget
 ```
 
 ## Blogs

@@ -46,6 +46,7 @@ import {
 } from "@/cms/resolvers/structured-data";
 import { buildBreadcrumbItems } from "@/cms/resolvers/structured-data-breadcrumbs";
 
+import { getRequestHost } from "@/lib/security/request-host";
 import { resolveLocale, segmentsToPath } from "@/lib/routing/locale";
 import {
   buildLocalePublicPath,
@@ -102,11 +103,7 @@ export async function generateMetadata({
 
   const requestHeaders = await headers();
 
-  const forwardedHost = requestHeaders.get("x-forwarded-host");
-
-  const hostHeader = requestHeaders.get("host");
-
-  const host = forwardedHost?.split(",")[0]?.trim() ?? hostHeader?.trim();
+  const host = getRequestHost(requestHeaders);
 
   if (!host) {
     return {};
@@ -346,10 +343,7 @@ export default async function Page({ params, searchParams }: PageProps) {
     headers(),
   ]);
 
-  const forwardedHost = requestHeaders.get("x-forwarded-host");
-  const hostHeader = requestHeaders.get("host");
-
-  const host = forwardedHost?.split(",")[0]?.trim() ?? hostHeader?.trim();
+  const host = getRequestHost(requestHeaders);
 
   if (!host) {
     notFound();
@@ -535,6 +529,7 @@ export default async function Page({ params, searchParams }: PageProps) {
         homeHref={homeHref}
         visualEditing={visualEditing}
         localeHrefs={authorLinks.localeHrefs}
+        modalSources={[authorPage]}
       >
         {!visualEditing && authorStructuredData.length > 0 ? (
           <StructuredData data={authorStructuredData} />
@@ -639,6 +634,7 @@ export default async function Page({ params, searchParams }: PageProps) {
         homeHref={homeHref}
         visualEditing={visualEditing}
         localeHrefs={taxonomyLinks.localeHrefs}
+        modalSources={[taxonomyPage]}
       >
         {!visualEditing && taxonomyStructuredData.length > 0 ? (
           <StructuredData data={taxonomyStructuredData} />
@@ -833,6 +829,7 @@ export default async function Page({ params, searchParams }: PageProps) {
         homeHref={homeHref}
         visualEditing={visualEditing}
         localeHrefs={translations.localeHrefs}
+        modalSources={[blog.sections]}
       >
         {!visualEditing && blogStructuredData.length > 0 ? (
           <StructuredData data={blogStructuredData} />
@@ -930,6 +927,7 @@ export default async function Page({ params, searchParams }: PageProps) {
       homeHref={homeHref}
       visualEditing={visualEditing}
       localeHrefs={translations.localeHrefs}
+      modalSources={[page.sections]}
     >
       {!visualEditing && pageStructuredData.length > 0 ? (
         <StructuredData data={pageStructuredData} />

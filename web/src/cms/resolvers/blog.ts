@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import type { PortableTextBlock } from "@portabletext/types";
 
 import type {
@@ -118,74 +120,87 @@ function mapAuthor(
   };
 }
 
+// Primitive arguments allow independent metadata and page callers to share a
+// render-local lookup. Keep stega-enabled preview reads separate.
+const getBlogBySlugCached = cache(
+  async (
+    siteId: string,
+    locale: string,
+    slug: string,
+    visualEditing: boolean,
+  ): Promise<CmsBlog | null> => {
+    if (!siteId || !locale || !slug) {
+      return null;
+    }
+
+    const record = await sanityFetch<BlogQueryRecord | null>(
+      BLOG_BY_SLUG_QUERY,
+      {
+        siteId,
+        locale,
+        slug,
+      },
+      { visualEditing },
+    );
+
+    if (!record) {
+      return null;
+    }
+
+    const { mainImage, author, reviewer, seo, taxonomy, sections, ...blog } =
+      record;
+
+    const mappedSeo = seo
+      ? (() => {
+          const { socialImage, ...seoFields } = seo;
+
+          return {
+            ...seoFields,
+
+            socialImageUrl: resolveSanityImagePreset(socialImage, "social"),
+
+            socialImageAlt: socialImage?.alt ?? "",
+          } satisfies CmsSeo;
+        })()
+      : undefined;
+
+    return {
+      ...blog,
+
+      imageUrl: resolveSanityImagePreset(mainImage, "hero"),
+      ...(mainImage?.asset?._ref
+        ? {
+            imageWidth: HERO_IMAGE_PRESET_SIZE.width,
+            imageHeight: HERO_IMAGE_PRESET_SIZE.height,
+          }
+        : {}),
+
+      imageSrcSet: resolveSanityImageSrcSet(mainImage, undefined, {
+        aspectRatio: 16 / 9,
+      }),
+
+      socialImageUrl: resolveSanityImagePreset(mainImage, "social"),
+
+      imageAlt: mainImage?.alt ?? "",
+
+      author: mapAuthor(author),
+
+      reviewer: mapAuthor(reviewer),
+
+      taxonomy: taxonomy ?? [],
+
+      sections: sections ?? [],
+
+      seo: mappedSeo,
+    };
+  },
+);
+
 export async function getBlogBySlug({
   siteId,
   locale,
   slug,
   visualEditing = false,
 }: GetBlogBySlugOptions): Promise<CmsBlog | null> {
-  if (!siteId || !locale || !slug) {
-    return null;
-  }
-
-  const record = await sanityFetch<BlogQueryRecord | null>(
-    BLOG_BY_SLUG_QUERY,
-    {
-      siteId,
-      locale,
-      slug,
-    },
-    { visualEditing },
-  );
-
-  if (!record) {
-    return null;
-  }
-
-  const { mainImage, author, reviewer, seo, taxonomy, sections, ...blog } =
-    record;
-
-  const mappedSeo = seo
-    ? (() => {
-        const { socialImage, ...seoFields } = seo;
-
-        return {
-          ...seoFields,
-
-          socialImageUrl: resolveSanityImagePreset(socialImage, "social"),
-
-          socialImageAlt: socialImage?.alt ?? "",
-        } satisfies CmsSeo;
-      })()
-    : undefined;
-
-  return {
-    ...blog,
-
-    imageUrl: resolveSanityImagePreset(mainImage, "hero"),
-    ...(mainImage?.asset?._ref
-      ? {
-          imageWidth: HERO_IMAGE_PRESET_SIZE.width,
-          imageHeight: HERO_IMAGE_PRESET_SIZE.height,
-        }
-      : {}),
-
-    imageSrcSet: resolveSanityImageSrcSet(mainImage, undefined, {
-      aspectRatio: 16 / 9,
-    }),
-
-    socialImageUrl: resolveSanityImagePreset(mainImage, "social"),
-
-    imageAlt: mainImage?.alt ?? "",
-
-    author: mapAuthor(author),
-
-    reviewer: mapAuthor(reviewer),
-
-    taxonomy: taxonomy ?? [],
-
-    sections: sections ?? [],
-
-    seo: mappedSeo,
-  };
+  return getBlogBySlugCached(siteId, locale, slug, visualEditing);
 }

@@ -3,6 +3,10 @@ import type { CmsRedirect, ResolvedRedirect } from "@/cms/types";
 import { PUBLISHED_SANITY_FETCH_OPTIONS } from "@/sanity/cache";
 import { sanityClient } from "@/sanity/client";
 import { getPageUrl } from "@/sanity/queries/page-url";
+import {
+  normalizePublicPath,
+  prefixPublicPath,
+} from "@/lib/routing/public-url";
 import { isSafeRedirectPath, isSafeWebUrl } from "@/lib/security/urls";
 import { REDIRECT_BY_SOURCE_QUERY } from "@/sanity/queries/redirect";
 
@@ -18,20 +22,8 @@ export type RedirectSearchParams = Record<
   string | string[] | undefined
 >;
 
-function normalizePath(value: string): string {
-  const trimmed = value.trim();
-
-  if (!trimmed || trimmed === "/") {
-    return "/";
-  }
-
-  const withLeadingSlash = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
-
-  return withLeadingSlash.replace(/\/+$/, "");
-}
-
 function getSourceVariants(sourcePath: string): string[] {
-  const normalized = normalizePath(sourcePath);
+  const normalized = normalizePublicPath(sourcePath);
 
   if (normalized === "/") {
     return ["/"];
@@ -41,19 +33,11 @@ function getSourceVariants(sourcePath: string): string[] {
 }
 
 function applyLocalePrefix(path: string, localePrefix: string): string {
-  const normalizedPath = normalizePath(path);
+  const normalizedPath = normalizePublicPath(path);
   const normalizedPrefix =
     localePrefix === "/" ? "" : localePrefix.replace(/\/+$/, "");
 
-  if (!normalizedPrefix) {
-    return normalizedPath;
-  }
-
-  if (normalizedPath === "/") {
-    return normalizedPrefix;
-  }
-
-  return `${normalizedPrefix}${normalizedPath}`;
+  return prefixPublicPath(normalizedPath, normalizedPrefix);
 }
 
 function hasSearchParams(searchParams: RedirectSearchParams): boolean {
@@ -154,7 +138,7 @@ export async function resolveRedirect({
     return null;
   }
 
-  const normalizedSourcePath = normalizePath(sourcePath);
+  const normalizedSourcePath = normalizePublicPath(sourcePath);
 
   const redirects = await sanityClient.fetch<CmsRedirect[]>(
     REDIRECT_BY_SOURCE_QUERY,

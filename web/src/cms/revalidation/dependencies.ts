@@ -1,4 +1,5 @@
 import { sanityClient } from "@/sanity/client";
+import { cleanId } from "@/sanity/ids";
 
 import {
   buildAllSitePublicPaths,
@@ -222,10 +223,6 @@ type DynamicDocumentListConsumer = DependencyRecord & {
 };
 
 type RouteIndexCache = Map<string, Promise<SitePublicRouteIndex>>;
-
-function cleanId(id?: string): string {
-  return id?.replace(/^drafts\./, "") ?? "";
-}
 
 function unique(values: Iterable<string>): string[] {
   return Array.from(new Set(values)).sort();

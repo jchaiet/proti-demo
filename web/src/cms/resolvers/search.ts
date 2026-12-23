@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import type { CmsImage } from "@/cms/types";
 
 import type {
@@ -10,11 +12,37 @@ import type {
   SearchTaxonomyMatch,
 } from "@/cms/types/search";
 
-import { resolveSanityImagePreset } from "@/cms/resolvers/image";
+import {
+  resolveSanityImagePreset,
+  resolveSanityImageSrcSet,
+} from "@/cms/resolvers/image";
+import { SANITY_RESPONSIVE_WIDTHS } from "@/cms/resolvers/image-widths";
 import { CARD_IMAGE_PRESET_SIZE } from "@/cms/resolvers/image-presets";
+import {
+  getLocalePrefix,
+  normalizePublicDomain,
+  prefixPublicPath,
+  publicUrlsMatch,
+} from "@/lib/routing/public-url";
+import { CONTENT_ROUTE_PREFIXES } from "@/lib/routing/route-shapes";
+import { buildTaxonomySegments } from "@/lib/routing/taxonomy-segments";
 import { extractVisibleText } from "@/cms/search/visible-text";
+import {
+  compareCustomSortValues,
+  compareDates,
+  parseCustomSort,
+} from "@/cms/search/sort";
+import {
+  PREPARED_SEARCH_MAX_BYTES,
+  PreparedSearchCache,
+} from "./search-prepared-cache";
 
-import { sanityFetch } from "@/sanity/fetch";
+import { sanityFetch, type SanityFetchOptions } from "@/sanity/fetch";
+import { cleanId } from "@/sanity/ids";
+import {
+  canCachePublishedSearchSource,
+  readCachedPublishedSearchSource,
+} from "@/sanity/queries/search-source";
 
 import {
   SEARCH_CONTENT_QUERY,
@@ -88,16 +116,6 @@ interface SearchSiteSettings {
   defaultIndexing?: "index" | "noindex";
 }
 
-const CONTENT_ROUTE_PREFIXES: Record<
-  Exclude<SearchContentType, "page">,
-  string
-> = {
-  article: "articles",
-  blog: "blog",
-  news: "news",
-  resource: "resources",
-};
-
 const SEARCH_TYPE_LABELS: Record<SearchContentType, string> = {
   page: "Pages",
   article: "Articles",
@@ -114,26 +132,61 @@ const SEARCH_CONTENT_TYPES: SearchContentType[] = [
   "resource",
 ];
 
-interface IndexedDocument {
-  result: SearchResult;
-
-  score: number;
-
-  searchableText: string;
-
+/** Query-independent data for one eligible document. Never cache a score or
+ * snippet: both depend on the current query. The source is read-only here.
+ */
+interface PreparedSearchDocument {
+  // Positional reference into the exact versioned content projection. Do not
+  // retain source documents, Portable Text graphs or images in the index.
+  documentIndex: number;
+  title: string;
+  href: string;
+  bodyText: string;
+  normalizedBodyText: string;
   titleText: string;
   summaryText: string;
-  bodyText: string;
   authorText: string;
   taxonomyText: string;
-
-  filterValues: string[];
-
-  sortDate?: string;
+  searchableText: string;
+  resultTaxonomy: SearchTaxonomyItem[];
 }
 
-function cleanId(id?: string): string {
-  return id?.replace(/^drafts\./, "") ?? "";
+const preparedSearchCache = new PreparedSearchCache<
+  readonly PreparedSearchDocument[] | "oversize"
+>();
+
+function estimatePreparedBytes(prepared: PreparedSearchDocument): number {
+  // Count all strings at two bytes per code unit (including duplicates),
+  // plus fixed per-record and taxonomy overhead. This estimates retention,
+  // rather than claiming a precise JS heap size.
+  return (
+    512 +
+    2 *
+      (prepared.title.length +
+        prepared.href.length +
+        prepared.bodyText.length +
+        prepared.normalizedBodyText.length +
+        prepared.titleText.length +
+        prepared.summaryText.length +
+        prepared.authorText.length +
+        prepared.taxonomyText.length +
+        prepared.searchableText.length) +
+    prepared.resultTaxonomy.reduce(
+      (bytes, item) =>
+        bytes +
+        128 +
+        2 * (item.id.length + item.title.length + item.path.length),
+      0,
+    )
+  );
+}
+
+interface IndexedDocument {
+  result: SearchResult;
+  image?: CmsImage;
+  score: number;
+  filterValues: string[];
+  sortDate?: string;
 }
 
 function normalizeText(value?: string): string {
@@ -150,21 +203,12 @@ function tokenizeQuery(query: string): string[] {
     .filter(Boolean);
 }
 
-function normalizeDomain(value?: string): string | null {
-  if (!value) {
-    return null;
-  }
-
-  const domain = value
-    .trim()
-    .replace(/^https?:\/\//i, "")
-    .replace(/\/+$/, "");
-
-  return domain || null;
-}
-
-function getSiteOrigin(site: SearchSiteSettings): string | null {
-  const domain = normalizeDomain(site.canonicalDomain ?? site.domains?.[0]);
+// Preserve Search's existing first-domain and loopback-prefix policy.
+// Sitemap/metadata use getSiteOrigin from public-url.ts instead.
+function getSearchSiteOrigin(site: SearchSiteSettings): string | null {
+  const domain = normalizePublicDomain(
+    site.canonicalDomain ?? site.domains?.[0],
+  );
 
   if (!domain) {
     return null;
@@ -176,24 +220,6 @@ function getSiteOrigin(site: SearchSiteSettings): string | null {
     domain.startsWith("[::1]");
 
   return `${isLocal ? "http" : "https"}://${domain}`;
-}
-
-function getLocalePrefix(site: SearchSiteSettings, locale: string): string {
-  return locale === site.defaultLocale ? "" : `/${locale}`;
-}
-
-function joinPublicPath(localePrefix: string, routePath: string): string {
-  const path = routePath.startsWith("/") ? routePath : `/${routePath}`;
-
-  if (!localePrefix) {
-    return path;
-  }
-
-  if (path === "/") {
-    return localePrefix;
-  }
-
-  return `${localePrefix}${path}`;
 }
 
 function buildPagePath(
@@ -242,43 +268,6 @@ function buildPagePath(
   return `/${segments.join("/")}`;
 }
 
-function buildTaxonomyPath(
-  item: RawTaxonomy,
-  taxonomyById: Map<string, RawTaxonomy>,
-): string | null {
-  const segments: string[] = [];
-
-  const visited = new Set<string>();
-
-  let current: RawTaxonomy | undefined = item;
-
-  while (current) {
-    const id = cleanId(current._id);
-
-    if (!id || visited.has(id) || !current.slug) {
-      return null;
-    }
-
-    visited.add(id);
-
-    segments.unshift(current.slug);
-
-    const parentId = cleanId(current.parentId);
-
-    if (!parentId) {
-      break;
-    }
-
-    current = taxonomyById.get(parentId);
-
-    if (!current) {
-      return null;
-    }
-  }
-
-  return segments.join("/");
-}
-
 function isIndexable(
   document: RawSearchDocument,
   site: SearchSiteSettings,
@@ -294,16 +283,6 @@ function isIndexable(
   }
 
   return (site.defaultIndexing ?? "index") === "index";
-}
-
-function normalizeUrlForCompare(value: URL): string {
-  value.hash = "";
-
-  if (value.pathname.length > 1) {
-    value.pathname = value.pathname.replace(/\/+$/, "");
-  }
-
-  return value.toString();
 }
 
 function isCanonicalPublicUrl({
@@ -330,11 +309,10 @@ function isCanonicalPublicUrl({
   try {
     const current = new URL(publicPath, `${origin}/`);
 
+    // Search resolves relative overrides against the document URL, unlike sitemap.
     const canonical = new URL(canonicalUrl, current);
 
-    return (
-      normalizeUrlForCompare(canonical) === normalizeUrlForCompare(current)
-    );
+    return publicUrlsMatch(canonical.toString(), current.toString());
   } catch {
     return false;
   }
@@ -548,41 +526,32 @@ function buildFacets(
   };
 }
 
-function compareDates(first?: string, second?: string): number {
-  const firstTime = first ? Date.parse(first) : Number.NaN;
-
-  const secondTime = second ? Date.parse(second) : Number.NaN;
-
-  const firstValid = Number.isFinite(firstTime);
-
-  const secondValid = Number.isFinite(secondTime);
-
-  if (!firstValid && !secondValid) {
-    return 0;
-  }
-
-  if (!firstValid) {
-    return 1;
-  }
-
-  if (!secondValid) {
-    return -1;
-  }
-
-  return secondTime - firstTime;
-}
-
 function sortResults(
   items: IndexedDocument[],
   sort: SearchSort,
 ): IndexedDocument[] {
   const sorted = [...items];
+  const customSort = parseCustomSort(sort);
+
+  if (customSort) {
+    const field =
+      customSort.field === "content-type"
+        ? "type"
+        : customSort.field === "file-type"
+          ? "fileType"
+          : customSort.field;
+
+    return sorted.sort((a, b) =>
+      compareCustomSortValues(a.result[field], b.result[field], customSort),
+    );
+  }
 
   switch (sort) {
     case "newest":
       return sorted.sort((a, b) => compareDates(a.sortDate, b.sortDate));
 
     case "oldest":
+      // Preserve legacy standard-sort ordering, including missing dates.
       return sorted.sort((a, b) => -compareDates(a.sortDate, b.sortDate));
 
     case "title-asc":
@@ -610,6 +579,272 @@ function sortResults(
       });
   }
 }
+
+/**
+ * Stream query-independent preparation for the current source snapshot and
+ * visibility policy. Uncached and oversize requests can remain streaming.
+ */
+function* prepareSearchDocuments({
+  documents,
+  site,
+  taxonomyDocuments,
+  locale,
+  respectSeoVisibility,
+}: {
+  documents: RawSearchDocument[];
+  site: SearchSiteSettings;
+  taxonomyDocuments: RawTaxonomy[];
+  locale: string;
+  respectSeoVisibility: boolean;
+}): Generator<PreparedSearchDocument> {
+  const origin = getSearchSiteOrigin(site);
+  const localePrefix = getLocalePrefix(locale, site.defaultLocale);
+  const pagesById = new Map(
+    documents
+      .filter((document) => document._type === "page")
+      .map((document) => [cleanId(document._id), document]),
+  );
+  const taxonomyById = new Map(
+    taxonomyDocuments.map((item) => [cleanId(item._id), item]),
+  );
+
+  for (const [documentIndex, document] of documents.entries()) {
+    if (
+      !document.title ||
+      (respectSeoVisibility && !isIndexable(document, site))
+    ) {
+      continue;
+    }
+
+    let href: string | null = null;
+
+    if (document._type === "page") {
+      const pagePath = buildPagePath(document, pagesById);
+
+      if (!pagePath) {
+        continue;
+      }
+
+      href = prefixPublicPath(pagePath, localePrefix);
+    } else {
+      if (!document.slug) {
+        continue;
+      }
+
+      const routePrefix = CONTENT_ROUTE_PREFIXES[document._type];
+
+      href = prefixPublicPath(`/${routePrefix}/${document.slug}`, localePrefix);
+    }
+
+    if (
+      respectSeoVisibility &&
+      !isCanonicalPublicUrl({
+        canonicalUrl: document.seo?.canonicalUrl,
+
+        publicPath: href,
+
+        origin,
+      })
+    ) {
+      continue;
+    }
+
+    const bodyText = extractVisibleText(document.sections);
+
+    const normalizedBodyText = normalizeText(bodyText);
+
+    const titleText = normalizeText(document.title);
+
+    const summaryText = normalizeText(document.summary);
+
+    const authorText = normalizeText(document.author?.name);
+
+    const resultTaxonomy = (document.taxonomy ?? [])
+      .map((item): SearchTaxonomyItem | null => {
+        const path = buildTaxonomySegments(item, taxonomyById)?.join("/");
+
+        if (!path || !item.title) {
+          return null;
+        }
+
+        return {
+          id: cleanId(item._id),
+
+          title: item.title,
+
+          path,
+        };
+      })
+      .filter((item): item is SearchTaxonomyItem => item !== null);
+
+    const taxonomyText = normalizeText(
+      resultTaxonomy.map((item) => item.title).join(" "),
+    );
+
+    const searchableText = normalizeText(
+      [
+        document.title,
+        document.summary,
+        document.author?.name,
+        resultTaxonomy.map((item) => item.title).join(" "),
+        bodyText,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+
+    yield {
+      documentIndex,
+      title: document.title,
+      href,
+      bodyText,
+      normalizedBodyText,
+      titleText,
+      summaryText,
+      authorText,
+      taxonomyText,
+      searchableText,
+      resultTaxonomy,
+    };
+  }
+}
+
+/** Match, score and assemble a fresh result for this query only. */
+function matchPreparedSearchDocument(
+  prepared: PreparedSearchDocument,
+  document: RawSearchDocument,
+  query: string,
+  tokens: string[],
+  includeResponsiveImages: boolean | undefined,
+): IndexedDocument | null {
+  const {
+    title,
+    href,
+    bodyText,
+    normalizedBodyText,
+    titleText,
+    summaryText,
+    authorText,
+    taxonomyText,
+    searchableText,
+    resultTaxonomy,
+  } = prepared;
+
+  if (tokens.length > 0 && !matchesQuery(searchableText, tokens)) {
+    return null;
+  }
+
+  const score = buildScore({
+    query,
+    tokens,
+
+    title: titleText,
+
+    summary: summaryText,
+
+    body: normalizedBodyText,
+
+    author: authorText,
+
+    taxonomy: taxonomyText,
+  });
+
+  const description = document.summary?.trim() || getSnippet(bodyText, query);
+
+  const imageUrl = resolveSanityImagePreset(document.image, "card");
+
+  const result: SearchResult = {
+    id: cleanId(document._id),
+
+    type: document._type,
+
+    title,
+
+    description,
+
+    href,
+
+    imageUrl,
+    ...(document.image?.asset?._ref && imageUrl
+      ? {
+          imageWidth: CARD_IMAGE_PRESET_SIZE.width,
+          imageHeight: CARD_IMAGE_PRESET_SIZE.height,
+        }
+      : {}),
+
+    imageAlt: document.image?.alt ?? "",
+
+    date: document.publishedAt ?? document._updatedAt,
+
+    fileType: document.fileType,
+    fileSize: document.fileSize,
+
+    author: document.author
+      ? {
+          id: cleanId(document.author._id),
+
+          name: document.author.name ?? "",
+
+          jobTitle: document.author.jobTitle,
+        }
+      : undefined,
+
+    taxonomy: resultTaxonomy.length > 0 ? resultTaxonomy : undefined,
+  };
+
+  return {
+    result,
+    ...(includeResponsiveImages ? { image: document.image } : {}),
+    score,
+
+    filterValues: [
+      document._type,
+      document.fileType,
+      document.fileSize,
+      ...resultTaxonomy.flatMap((item) => [item.id, item.title, item.path]),
+    ]
+      .map((value) => normalizeText(value))
+      .filter(Boolean),
+
+    sortDate: document.publishedAt ?? document._updatedAt,
+  };
+}
+
+// Preserve render-local memoization, including the perspective and cache
+// eligibility in the key. Eligible callers use the same published source key;
+// uncached request-perspective reads still inherit authenticated Draft Mode.
+type SearchPerspective = NonNullable<SearchContentOptions["perspective"]>;
+
+function searchSourceOptions(
+  perspective: SearchPerspective,
+): SanityFetchOptions {
+  return {
+    revalidate: 0,
+    ...(perspective === "request" ? {} : { perspective: "published" }),
+  };
+}
+
+const readSearchSource = cache(
+  async <T>(
+    query: string,
+    siteId: string,
+    locale: string,
+    perspective: SearchPerspective,
+    usePersistentCache: boolean,
+  ): Promise<{ data: T; revision: string | null }> => {
+    if (usePersistentCache) {
+      return readCachedPublishedSearchSource<T>(query, siteId, locale);
+    }
+    return {
+      data: await sanityFetch<T>(
+        query,
+        { siteId, locale },
+        searchSourceOptions(perspective),
+      ),
+      revision: null,
+    };
+  },
+);
 
 export async function searchContent(
   options: SearchContentOptions,
@@ -719,41 +954,45 @@ export async function searchContent(
     };
   }
 
+  const perspective = options.perspective ?? "published";
+  const { siteId, locale } = options;
+  const usePersistentCache = await canCachePublishedSearchSource(perspective);
+  const sourcePerspective = usePersistentCache ? "published" : perspective;
   const fetchStart = searchPerfEnabled ? performance.now() : 0;
-  const [site, documents, taxonomyDocuments] = await Promise.all([
+  const [siteSource, contentSource, taxonomySource] = await Promise.all([
     measureSanityFetch("site", () =>
-      sanityFetch<SearchSiteSettings | null>(
+      readSearchSource<SearchSiteSettings | null>(
         SEARCH_SITE_SETTINGS_QUERY,
-        {
-          siteId: options.siteId,
-          locale: options.locale,
-        },
-        { revalidate: 0 },
+        siteId,
+        locale,
+        sourcePerspective,
+        usePersistentCache,
       ),
     ),
     measureSanityFetch("content", () =>
-      sanityFetch<RawSearchDocument[]>(
+      readSearchSource<RawSearchDocument[]>(
         SEARCH_CONTENT_QUERY,
-        {
-          siteId: options.siteId,
-          locale: options.locale,
-        },
-        { revalidate: 0 },
+        siteId,
+        locale,
+        sourcePerspective,
+        usePersistentCache,
       ),
     ),
     measureSanityFetch("taxonomy", () =>
-      sanityFetch<RawTaxonomy[]>(
+      readSearchSource<RawTaxonomy[]>(
         SEARCH_TAXONOMY_QUERY,
-        {
-          siteId: options.siteId,
-          locale: options.locale,
-        },
-        { revalidate: 0 },
+        siteId,
+        locale,
+        sourcePerspective,
+        usePersistentCache,
       ),
     ),
   ]);
 
   const parallelFetchMs = searchPerfEnabled ? elapsedMs(fetchStart) : 0;
+  const { data: site } = siteSource;
+  const { data: documents } = contentSource;
+  const { data: taxonomyDocuments } = taxonomySource;
 
   if (!site) {
     return {
@@ -787,195 +1026,89 @@ export async function searchContent(
     };
   }
 
-  const origin = getSiteOrigin(site);
-
-  const localePrefix = getLocalePrefix(site, options.locale);
-
-  const pagesById = new Map(
-    documents
-      .filter((document) => document._type === "page")
-      .map((document) => [cleanId(document._id), document]),
-  );
-
-  const taxonomyById = new Map(
-    taxonomyDocuments.map((item) => [cleanId(item._id), item]),
-  );
-
   const tokens = tokenizeQuery(query);
 
   const indexStart = searchPerfEnabled ? performance.now() : 0;
+  // Source reads always happen first. A hit requires every source revision to
+  // agree, so a webhook/TTL refill of even one source invalidates preparation.
+  // Project/dataset/API version and published perspective are already isolated
+  // by the source cache; UUIDs are unique per fill, not per document or Site.
+  const revisions = [
+    siteSource.revision,
+    contentSource.revision,
+    taxonomySource.revision,
+  ];
+  const revision =
+    usePersistentCache &&
+    revisions.every((value) => typeof value === "string" && value.length > 0)
+      ? JSON.stringify(revisions)
+      : null;
+  const preparedKey = JSON.stringify([siteId, locale, respectSeoVisibility]);
+  const entry = revision
+    ? preparedSearchCache.read(preparedKey, revision)
+    : undefined;
+  const cached = entry === "oversize" ? undefined : entry;
+  let preparedCacheStatus =
+    entry === "oversize"
+      ? "oversize"
+      : cached
+        ? "hit"
+        : revision
+          ? "miss"
+          : "bypass";
+  let candidate: PreparedSearchDocument[] | undefined =
+    revision && entry === undefined ? [] : undefined;
+  const cacheEntryOverhead =
+    256 + 2 * (preparedKey.length + (revision?.length ?? 0));
+  let estimatedBytes = cacheEntryOverhead;
   const indexed: IndexedDocument[] = [];
 
-  for (const document of documents) {
-    if (
-      !document.title ||
-      (respectSeoVisibility && !isIndexable(document, site))
-    ) {
-      continue;
-    }
-
-    let href: string | null = null;
-
-    if (document._type === "page") {
-      const pagePath = buildPagePath(document, pagesById);
-
-      if (!pagePath) {
-        continue;
+  for (const prepared of cached ??
+    prepareSearchDocuments({
+      documents,
+      site,
+      taxonomyDocuments,
+      locale,
+      respectSeoVisibility,
+    })) {
+    if (candidate) {
+      estimatedBytes += estimatePreparedBytes(prepared);
+      if (estimatedBytes > PREPARED_SEARCH_MAX_BYTES) {
+        // Release the partial candidate and continue without caching; never
+        // truncate search results or retain an unbounded preparation array.
+        candidate = undefined;
+        preparedCacheStatus = "oversize";
+      } else {
+        candidate.push(prepared);
       }
-
-      href = joinPublicPath(localePrefix, pagePath);
-    } else {
-      if (!document.slug) {
-        continue;
-      }
-
-      const routePrefix = CONTENT_ROUTE_PREFIXES[document._type];
-
-      href = joinPublicPath(localePrefix, `/${routePrefix}/${document.slug}`);
     }
-
-    if (
-      respectSeoVisibility &&
-      !isCanonicalPublicUrl({
-        canonicalUrl: document.seo?.canonicalUrl,
-
-        publicPath: href,
-
-        origin,
-      })
-    ) {
-      continue;
-    }
-
-    const bodyText = extractVisibleText(document.sections);
-
-    const titleText = normalizeText(document.title);
-
-    const summaryText = normalizeText(document.summary);
-
-    const authorText = normalizeText(document.author?.name);
-
-    const resultTaxonomy = (document.taxonomy ?? [])
-      .map((item): SearchTaxonomyItem | null => {
-        const path = buildTaxonomyPath(item, taxonomyById);
-
-        if (!path || !item.title) {
-          return null;
-        }
-
-        return {
-          id: cleanId(item._id),
-
-          title: item.title,
-
-          path,
-        };
-      })
-      .filter((item): item is SearchTaxonomyItem => item !== null);
-
-    const taxonomyText = normalizeText(
-      resultTaxonomy.map((item) => item.title).join(" "),
-    );
-
-    const searchableText = normalizeText(
-      [
-        document.title,
-        document.summary,
-        document.author?.name,
-        resultTaxonomy.map((item) => item.title).join(" "),
-        bodyText,
-      ]
-        .filter(Boolean)
-        .join(" "),
-    );
-
-    if (tokens.length > 0 && !matchesQuery(searchableText, tokens)) {
-      continue;
-    }
-
-    const score = buildScore({
+    const matched = matchPreparedSearchDocument(
+      prepared,
+      documents[prepared.documentIndex],
       query,
       tokens,
+      options.includeResponsiveImages,
+    );
+    if (matched) indexed.push(matched);
+  }
 
-      title: titleText,
-
-      summary: summaryText,
-
-      body: normalizeText(bodyText),
-
-      author: authorText,
-
-      taxonomy: taxonomyText,
-    });
-
-    const description = document.summary?.trim() || getSnippet(bodyText, query);
-
-    const imageUrl = resolveSanityImagePreset(document.image, "card");
-
-    const result: SearchResult = {
-      id: cleanId(document._id),
-
-      type: document._type,
-
-      title: document.title,
-
-      description,
-
-      href,
-
-      imageUrl,
-      ...(document.image?.asset?._ref && imageUrl
-        ? {
-            imageWidth: CARD_IMAGE_PRESET_SIZE.width,
-            imageHeight: CARD_IMAGE_PRESET_SIZE.height,
-          }
-        : {}),
-
-      imageAlt: document.image?.alt ?? "",
-
-      date: document.publishedAt ?? document._updatedAt,
-
-      fileType: document.fileType,
-      fileSize: document.fileSize,
-
-      author: document.author
-        ? {
-            id: cleanId(document.author._id),
-
-            name: document.author.name ?? "",
-
-            jobTitle: document.author.jobTitle,
-          }
-        : undefined,
-
-      taxonomy: resultTaxonomy.length > 0 ? resultTaxonomy : undefined,
-    };
-
-    indexed.push({
-      result,
-      score,
-
-      searchableText,
-
-      titleText,
-      summaryText,
-
-      bodyText: normalizeText(bodyText),
-
-      authorText,
-      taxonomyText,
-
-      filterValues: [
-        document._type,
-        document.fileType,
-        document.fileSize,
-        ...resultTaxonomy.flatMap((item) => [item.id, item.title, item.path]),
-      ]
-        .map((value) => normalizeText(value))
-        .filter(Boolean),
-
-      sortDate: document.publishedAt ?? document._updatedAt,
-    });
+  // No await between the lookup, preparation and store: overlapping requests
+  // in one process with the same source revisions can reuse a completed index.
+  if (revision && candidate) {
+    preparedSearchCache.write(preparedKey, revision, candidate, estimatedBytes);
+  } else if (
+    revision &&
+    entry === undefined &&
+    preparedCacheStatus === "oversize"
+  ) {
+    // Remember only the oversize decision for this revision, not its content.
+    // Subsequent reads can stream immediately without building another candidate.
+    preparedSearchCache.write(
+      preparedKey,
+      revision,
+      "oversize",
+      cacheEntryOverhead,
+    );
   }
 
   /*
@@ -1057,9 +1190,36 @@ export async function searchContent(
 
   const start = (safePage - 1) * pageSize;
 
-  const results = limited
-    .slice(start, start + pageSize)
-    .map((item) => item.result);
+  const results = limited.slice(start, start + pageSize).map((item) => {
+    // Never expose the cached taxonomy objects to a response consumer.
+    const result = item.result.taxonomy
+      ? {
+          ...item.result,
+          taxonomy: item.result.taxonomy.map((entry) => ({ ...entry })),
+        }
+      : item.result;
+
+    // Keep candidate generation out of the full matching/indexing loop.
+    // Document Lists and existing callers retain their fixed URL contract.
+    if (
+      !options.includeResponsiveImages ||
+      !item.result.imageUrl ||
+      !item.image?.asset?._ref
+    ) {
+      return result;
+    }
+
+    const imageSrcSet = resolveSanityImageSrcSet(
+      item.image,
+      SANITY_RESPONSIVE_WIDTHS.standard,
+      {
+        aspectRatio:
+          CARD_IMAGE_PRESET_SIZE.width / CARD_IMAGE_PRESET_SIZE.height,
+      },
+    );
+
+    return imageSrcSet ? { ...result, imageSrcSet } : result;
+  });
 
   if (searchPerfEnabled) {
     console.info(
@@ -1067,6 +1227,17 @@ export async function searchContent(
       JSON.stringify({
         stage: "resolver",
         queryIsEmpty: query.length === 0,
+        // These are observed waits, not necessarily upstream network requests.
+        sourceCacheEligible: usePersistentCache,
+        preparedCacheStatus,
+        perspective,
+        respectSeoVisibility,
+        explicitNoindexDocuments: documents.filter(
+          (document) => document.seo?.indexing === "noindex",
+        ).length,
+        nonIndexableDocuments: documents.filter(
+          (document) => !isIndexable(document, site),
+        ).length,
         fetchMs: searchFetchMs,
         parallelFetchMs,
         indexMs,

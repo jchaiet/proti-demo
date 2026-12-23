@@ -20,6 +20,11 @@ import type {
 } from "mino-ui/blocks/DocumentListBlock";
 
 import type { MappedDocumentListBlock } from "@/cms/mappers/blocks";
+import {
+  compareCustomSortValues,
+  compareDates,
+  parseCustomSort,
+} from "@/cms/search/sort";
 
 /** Wait until the visitor stops typing before navigating the server-backed list. */
 const DOCUMENT_LIST_SEARCH_DEBOUNCE_MS = 650;
@@ -99,66 +104,6 @@ const matchesSearch = (document: DocumentItem, query: string): boolean => {
   return searchableText.includes(normalizedQuery);
 };
 
-const compareDates = (
-  first?: string,
-  second?: string,
-  direction: "asc" | "desc" = "desc",
-): number => {
-  const firstTime = first ? Date.parse(first) : Number.NaN;
-
-  const secondTime = second ? Date.parse(second) : Number.NaN;
-
-  const firstValid = Number.isFinite(firstTime);
-
-  const secondValid = Number.isFinite(secondTime);
-
-  if (!firstValid && !secondValid) {
-    return 0;
-  }
-
-  if (!firstValid) {
-    return 1;
-  }
-
-  if (!secondValid) {
-    return -1;
-  }
-
-  return direction === "asc" ? firstTime - secondTime : secondTime - firstTime;
-};
-
-const parseCustomSort = (
-  value: string,
-): {
-  field: "date" | "title" | "content-type" | "file-type";
-  direction: "asc" | "desc";
-} | null => {
-  const match = value.match(
-    /^custom:(date|title|content-type|file-type):(asc|desc)$/,
-  );
-
-  if (!match) {
-    return null;
-  }
-
-  return {
-    field: match[1] as "date" | "title" | "content-type" | "file-type",
-    direction: match[2] as "asc" | "desc",
-  };
-};
-
-const compareStrings = (
-  first?: string,
-  second?: string,
-  direction: "asc" | "desc" = "asc",
-): number => {
-  const comparison = (first ?? "").localeCompare(second ?? "", undefined, {
-    sensitivity: "base",
-  });
-
-  return direction === "asc" ? comparison : -comparison;
-};
-
 const sortDocuments = (
   documents: DocumentItem[],
 
@@ -170,25 +115,16 @@ const sortDocuments = (
   const customSort = parseCustomSort(sortValue);
 
   if (customSort) {
-    return sorted.sort((a, b) => {
-      switch (customSort.field) {
-        case "date":
-          return compareDates(a.date, b.date, customSort.direction);
+    const field =
+      customSort.field === "content-type"
+        ? "contentType"
+        : customSort.field === "file-type"
+          ? "fileType"
+          : customSort.field;
 
-        case "title":
-          return compareStrings(a.title, b.title, customSort.direction);
-
-        case "content-type":
-          return compareStrings(
-            a.contentType,
-            b.contentType,
-            customSort.direction,
-          );
-
-        case "file-type":
-          return compareStrings(a.fileType, b.fileType, customSort.direction);
-      }
-    });
+    return sorted.sort((a, b) =>
+      compareCustomSortValues(a[field], b[field], customSort),
+    );
   }
 
   switch (sortValue) {

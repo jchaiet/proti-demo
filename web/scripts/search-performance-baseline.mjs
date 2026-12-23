@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 /**
- * Proti v0.7.0 — Batch 3A read-only HTTP search baseline.
+ * Proti read-only HTTP search baseline.
  *
  * Uses Node 20+ native fetch; no extra packages, no mutation, no CMS writes.
  * Runs against an already-running Web server with a configured Site host.
  *
  * Usage:
  *   node web/scripts/search-performance-baseline.mjs \
- *     --base-url http://localhost:3000 --locale us-en \
+ *     --base-url http://localhost:3000 --locale en-us \
  *     --term nutrition --list-path /resources --json-out /tmp/proti-search-baseline.json
  */
 
 import { writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
+import { nearestRank, roundTenth } from "./benchmark-stats.mjs";
 
 function usage() {
   return `Proti search baseline (read-only, Node 20+)
@@ -23,6 +24,7 @@ Required:
 Optional:
   --locale CODE             Site locale; omitted means Site default
   --term STRING             Search term (default: nutrition)
+  --second-term STRING      Additional term for multi-token case (default: health)
   --list-path PATH          Existing public Page with a Dynamic Document List
   --samples N               Measured sequential requests per case (default: 7)
   --warmup N                Unmeasured warmup requests per case (default: 2)
@@ -41,6 +43,7 @@ function parseArguments(args) {
     "base-url",
     "locale",
     "term",
+    "second-term",
     "list-path",
     "samples",
     "warmup",
@@ -86,7 +89,13 @@ function parseArguments(args) {
   const base = new URL(values["base-url"]);
   if (!/^https?:$/.test(base.protocol))
     throw new Error("--base-url must be HTTP or HTTPS");
-  if (base.pathname !== "/" || base.search || base.hash) {
+  if (
+    base.username ||
+    base.password ||
+    base.pathname !== "/" ||
+    base.search ||
+    base.hash
+  ) {
     throw new Error(
       "--base-url must be an origin (for example http://localhost:3000)",
     );
@@ -94,7 +103,10 @@ function parseArguments(args) {
   if (values["list-path"] && !values["list-path"].startsWith("/")) {
     throw new Error("--list-path must start with /");
   }
-  return { ...values, baseUrl: base.origin, term: values.term ?? "nutrition" };
+  const term = (values.term ?? "nutrition").trim();
+  const secondTerm = (values["second-term"] ?? "health").trim();
+  if (!term || !secondTerm) throw new Error("Search terms must not be empty");
+  return { ...values, baseUrl: base.origin, term, secondTerm };
 }
 
 function makePath(pathname, parameters) {
@@ -109,21 +121,74 @@ function makePath(pathname, parameters) {
 function percentile(values, proportion) {
   const sorted = [...values].sort((a, b) => a - b);
   if (!sorted.length) return null;
-  const index = Math.max(0, Math.ceil(proportion * sorted.length) - 1);
-  return Math.round(sorted[index] * 10) / 10;
+  return roundTenth(nearestRank(sorted, proportion));
 }
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function timedRequest(url) {
+async function timedRequest(url, current, expectedLocale) {
   const start = performance.now();
   const response = await fetch(url, {
     method: "GET",
+    redirect: "error",
+    credentials: "omit",
     signal: AbortSignal.timeout(30_000),
   });
   const headerEnd = performance.now();
   const body = await response.arrayBuffer();
   const end = performance.now();
+  const contentType = response.headers.get("content-type");
+  if (response.status !== 200) {
+    throw new Error(
+      `${current.name}: HTTP ${response.status}; no valid benchmark collected.`,
+    );
+  }
+  const isApi = current.name.startsWith("API ");
+  if (
+    !body.byteLength ||
+    !(isApi ? /^application\/json(?:;|$)/i : /^text\/html(?:;|$)/i).test(
+      contentType ?? "",
+    )
+  ) {
+    throw new Error(
+      `${current.name}: unexpected content type or empty response.`,
+    );
+  }
+  let search;
+  if (isApi) {
+    let payload;
+    try {
+      payload = JSON.parse(new TextDecoder().decode(body));
+    } catch {
+      throw new Error(`${current.name}: invalid JSON response.`);
+    }
+    if (
+      !payload ||
+      typeof payload.locale !== "string" ||
+      !payload.locale ||
+      (expectedLocale && payload.locale !== expectedLocale) ||
+      !Number.isSafeInteger(payload.total) ||
+      payload.total < 0 ||
+      !Number.isSafeInteger(payload.totalPages) ||
+      payload.totalPages < 0 ||
+      !Number.isSafeInteger(payload.page) ||
+      payload.page < 1 ||
+      !Array.isArray(payload.results) ||
+      payload.results.length > payload.total
+    ) {
+      throw new Error(
+        `${current.name}: invalid Search response or unexpected locale.`,
+      );
+    }
+    // Store counts only, never returned documents or text.
+    search = {
+      locale: payload.locale,
+      total: payload.total,
+      totalPages: payload.totalPages,
+      page: payload.page,
+      returned: payload.results.length,
+    };
+  }
   return {
     status: response.status,
     ttfbMs: Math.round((headerEnd - start) * 10) / 10,
@@ -131,7 +196,8 @@ async function timedRequest(url) {
     bytes: body.byteLength,
     cacheControl: response.headers.get("cache-control"),
     serverTiming: response.headers.get("server-timing"),
-    contentType: response.headers.get("content-type"),
+    contentType,
+    ...(search ? { search } : {}),
   };
 }
 
@@ -166,33 +232,23 @@ function summarize(samples) {
  * Otherwise a quick JSON error or Next.js 404 page could be mistaken for
  * an impressively fast search response.
  */
-async function preflightCases(baseUrl, cases) {
-  const failures = [];
-
+async function preflightCases(baseUrl, cases, locale) {
   for (const current of cases) {
-    const url = `${baseUrl}${current.path}`;
-    const response = await fetch(url, {
-      method: "GET",
-      signal: AbortSignal.timeout(30_000),
-    });
-
-    if (response.status === 200) {
-      await response.arrayBuffer();
-      continue;
+    const result = await timedRequest(
+      `${baseUrl}${current.path}`,
+      current,
+      locale,
+    );
+    if (current.name === "API basic query" && result.search?.total === 0) {
+      console.warn(
+        "Basic query returned no matches; choose a representative published term for meaningful comparisons.",
+      );
     }
-
-    const body = (await response.text()).replace(/\s+/g, " ").slice(0, 300);
-    failures.push(
-      `- ${current.name}: HTTP ${response.status} ${url}\n  ${body}`,
-    );
-  }
-
-  if (failures.length) {
-    throw new Error(
-      `Preflight failed; no benchmark samples collected.\n${failures.join("\n")}\n` +
-        "Check the Site's configured locale codes and supply an existing published Page for --list-path. " +
-        "You can omit --locale to use the Site default and omit --list-path to measure only the Search API.",
-    );
+    if (current.name === "API page 2" && (result.search?.totalPages ?? 0) < 2) {
+      console.warn(
+        "Pagination case has fewer than two result pages; it does not exercise real page-2 results.",
+      );
+    }
   }
 }
 
@@ -211,7 +267,10 @@ async function main() {
     },
     {
       name: "API multi-token",
-      path: makePath("/api/search", { ...common, q: `${options.term} health` }),
+      path: makePath("/api/search", {
+        ...common,
+        q: `${options.term} ${options.secondTerm}`,
+      }),
     },
     {
       name: "API page 2",
@@ -240,7 +299,7 @@ async function main() {
       },
     );
   }
-  await preflightCases(options.baseUrl, cases);
+  await preflightCases(options.baseUrl, cases, locale);
   const runs = [];
   console.log(
     `Proti search baseline: ${options.baseUrl}; ${options.samples} measured requests/case`,
@@ -248,12 +307,12 @@ async function main() {
   for (const current of cases) {
     const url = `${options.baseUrl}${current.path}`;
     for (let i = 0; i < options.warmup; i++) {
-      await timedRequest(url);
+      await timedRequest(url, current, locale);
       if (options["delay-ms"]) await delay(options["delay-ms"]);
     }
     const samples = [];
     for (let i = 0; i < options.samples; i++) {
-      samples.push(await timedRequest(url));
+      samples.push(await timedRequest(url, current, locale));
       if (options["delay-ms"]) await delay(options["delay-ms"]);
     }
     const summary = summarize(samples);
@@ -263,14 +322,14 @@ async function main() {
     );
   }
   const result = {
-    benchmark: "Proti v0.7.0 Batch 3A HTTP baseline",
+    benchmark: "proti-search-http-v2",
     capturedAt: new Date().toISOString(),
     origin: options.baseUrl,
     locale: locale ?? "site-default",
     warmupPerCase: options.warmup,
     samplesPerCase: options.samples,
     delayMs: options["delay-ms"],
-    note: "Client-observed HTTP timing only. Does not measure Sanity query counts, React commit time, or browser interaction latency.",
+    note: "Client-observed HTTP timing only. Search counts validate workload; no returned documents are retained. Does not measure Sanity query counts, React commit time, or browser interaction latency.",
     cases: runs,
   };
   if (options["json-out"]) {

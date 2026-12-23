@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { draftMode, headers } from "next/headers";
 
+import { getRequestHost } from "@/lib/security/request-host";
 import { HtmlLanguageSync } from "@/components/HtmlLanguageSync";
 import { visualFixturesEnabled } from "@/visual-fixtures/enabled";
 import {
@@ -15,15 +16,6 @@ export const metadata: Metadata = {
   title: "Website Starter",
   description: "Starter template for websites",
 };
-
-function getRequestHost(
-  requestHeaders: Awaited<ReturnType<typeof headers>>,
-): string | null {
-  const forwardedHost = requestHeaders.get("x-forwarded-host");
-  const hostHeader = requestHeaders.get("host");
-
-  return forwardedHost?.split(",")[0]?.trim() ?? hostHeader?.trim() ?? null;
-}
 
 interface RootLocaleContext {
   htmlLang: string;

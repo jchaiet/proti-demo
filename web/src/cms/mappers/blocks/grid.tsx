@@ -22,11 +22,12 @@ import {
 
 import { SANITY_RESPONSIVE_WIDTHS } from "@/cms/resolvers/image-widths";
 
+import { getLazyImageSizes } from "../responsive-image-sizes";
+
 import { resolveLink } from "@/cms/resolvers/link";
 
 async function mapGridItem(
   item: CmsGridItem,
-  imageSizes: string,
 ): Promise<GridBlockItemConfig | null> {
   switch (item._type) {
     case "gridImageItem": {
@@ -39,6 +40,11 @@ async function mapGridItem(
       const link = item.link ? await resolveLink(item.link) : undefined;
       const imageDimensions = resolveSanityImageDimensions(item.image);
 
+      const imageSrcSet = resolveSanityImageSrcSet(
+        item.image,
+        SANITY_RESPONSIVE_WIDTHS.standard,
+      );
+
       return {
         id: item._key,
 
@@ -46,12 +52,9 @@ async function mapGridItem(
 
         imageSrc,
 
-        imageSrcSet: resolveSanityImageSrcSet(
-          item.image,
-          SANITY_RESPONSIVE_WIDTHS.standard,
-        ),
+        imageSrcSet,
 
-        imageSizes,
+        imageSizes: getLazyImageSizes(imageSrcSet, imageDimensions),
 
         imageWidth: imageDimensions?.width,
         imageHeight: imageDimensions?.height,
@@ -137,15 +140,12 @@ async function mapGridItem(
 
 async function mapGridItems(
   items: CmsGridItem[] | undefined,
-  imageSizes: string,
 ): Promise<GridBlockItemConfig[]> {
   if (!items?.length) {
     return [];
   }
 
-  const mapped = await Promise.all(
-    items.map((item) => mapGridItem(item, imageSizes)),
-  );
+  const mapped = await Promise.all(items.map(mapGridItem));
 
   return mapped.filter((item): item is GridBlockItemConfig => item !== null);
 }
@@ -156,11 +156,17 @@ export async function mapGridBlock(
   const heading = mapSectionHeading(block.heading);
 
   const cols = (block.cols ?? 3) as GridBlockProps["cols"];
-  const desktopCols = typeof cols === "number" ? cols : 3;
-  const itemSize =
-    desktopCols <= 1 ? "100vw" : desktopCols === 2 ? "50vw" : "33vw";
-  const imageSizes = `(max-width: 767px) 100vw, (max-width: 1100px) 50vw, ${itemSize}`;
-  const sideDimensions = resolveSanityImageDimensions(block.sideImage);
+  const items = await mapGridItems(block.items);
+  const sideImageSrc = resolveSanityImage(block.sideImage, { width: 1200 });
+  const sideDimensions = sideImageSrc
+    ? resolveSanityImageDimensions(block.sideImage)
+    : undefined;
+  const sideImageSrcSet = sideImageSrc
+    ? resolveSanityImageSrcSet(
+        block.sideImage,
+        SANITY_RESPONSIVE_WIDTHS.standard,
+      )
+    : undefined;
 
   return {
     ...heading,
@@ -173,18 +179,15 @@ export async function mapGridBlock(
 
     cols,
 
-    items: await mapGridItems(block.items, imageSizes),
+    items,
 
     grayscaleImages: block.grayscaleImages ?? false,
 
-    imageSrc: resolveSanityImage(block.sideImage, { width: 1200 }),
+    imageSrc: sideImageSrc,
 
-    imageSrcSet: resolveSanityImageSrcSet(
-      block.sideImage,
-      SANITY_RESPONSIVE_WIDTHS.standard,
-    ),
+    imageSrcSet: sideImageSrcSet,
 
-    imageSizes: "(max-width: 767px) 100vw, 50vw",
+    imageSizes: getLazyImageSizes(sideImageSrcSet, sideDimensions),
 
     imageWidth: sideDimensions?.width,
     imageHeight: sideDimensions?.height,

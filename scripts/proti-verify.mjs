@@ -36,8 +36,9 @@ const quick = [
   step("Web lint", ["--dir", "web", "lint"]),
   step("Web typecheck", ["--dir", "web", "typecheck"]),
   step("Web unit tests", ["--dir", "web", "test:run"]),
+  step("Studio typecheck", ["--dir", "studio", "typecheck"]),
   step("Studio unit tests", ["--dir", "studio", "test"]),
-  step("Lighthouse runner unit tests", [
+  step("Performance tooling unit tests", [
     "--dir",
     "web",
     "test:performance:unit",
@@ -134,10 +135,13 @@ export function runPlan(
 
 const help = `Proti developer verification (run from repository root)
 
-  pnpm verify:quick         Offline env, block contracts, root/Web/Studio tests, lint, typecheck
+  pnpm verify:quick         Offline env, block contracts, root/Web/Studio tests, Web lint, Web/Studio typecheck
   pnpm verify:fixtures      Fixture build + Chromium visual, a11y, Grid layout checks
   pnpm verify:performance   Fixture build + desktop/mobile Lighthouse budgets
   pnpm verify:all           Quick + one fixture build + browser checks + Lighthouse
+  pnpm test:proti:cache     Focused published data, Search, preview and cache-policy regression
+  pnpm test:proti:abuse     Focused Forms, Polls, Search, CSP and rate-limit regression
+  pnpm proti:forms:webhook  Local signed Forms webhook receiver (development only)
   pnpm proti:commands      Display this reference
 
   Append --dry-run to preview steps without running them.

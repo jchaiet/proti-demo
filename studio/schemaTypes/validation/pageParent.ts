@@ -2,7 +2,8 @@ import type {ValidationContext} from 'sanity'
 
 import {cleanId, draftId} from '../utils/sanityIds'
 
-const API_VERSION = '2026-08-21'
+import {API_VERSION} from '../../lib/apiVersion'
+
 const MAX_PARENT_DEPTH = 50
 
 type PageReference = {

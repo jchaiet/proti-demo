@@ -18,7 +18,9 @@ import './styles/studio.css'
 
 const projectId = process.env.SANITY_STUDIO_PROJECT_ID
 const dataset = process.env.SANITY_STUDIO_DATASET || 'production'
-const studioTitle = process.env.SANITY_STUDIO_TITLE || 'Proti Studio'
+const studioTitle = process.env.SANITY_STUDIO_TITLE?.trim()
+  ? process.env.SANITY_STUDIO_TITLE
+  : 'Proti Studio'
 const previewUrl = process.env.SANITY_STUDIO_PREVIEW_URL || 'http://localhost:3000'
 
 if (!projectId) {

@@ -1,19 +1,10 @@
 import { headers } from "next/headers";
 
+import { getRequestHost } from "@/lib/security/request-host";
 import { ErrorState } from "@/components/ErrorState";
 import { SiteLayout } from "@/components/SiteLayout";
 
 import { resolveSiteByHost } from "@/sanity/queries/site";
-
-function getRequestHost(
-  requestHeaders: Awaited<ReturnType<typeof headers>>,
-): string | null {
-  const forwardedHost = requestHeaders.get("x-forwarded-host");
-
-  const hostHeader = requestHeaders.get("host");
-
-  return forwardedHost?.split(",")[0]?.trim() ?? hostHeader?.trim() ?? null;
-}
 
 async function resolveNotFoundSite() {
   try {
