@@ -2,6 +2,15 @@
 
 All notable Proti baseline changes are recorded here.
 
+## v0.9.1 — Production Hardening & Architecture Simplification
+
+- Consolidate shared routing, URL, SEO and Studio validation helpers while preserving site/locale and preview boundaries.
+- Retain the bounded prepared Search cache, simplify Document List mapping, and correct custom sorting.
+- Separate translation lookup, creation and document-action UI; modularize Studio structure and share Modal/Singleton usage summaries.
+- Consolidate verification commands, benchmark utilities and operational documentation; expand test coverage and include Studio typechecking.
+- S1–S7 local regression was reported passing. Release CI and deployed acceptance remain required. See [v0.9.1 release notes](docs/releases/v0.9.1.md).
+- Use a new version rather than rewriting the existing v0.9.0 Git tag.
+
 ## v0.8.1 — Dependency Security Maintenance & Optional Links (candidate)
 
 - Upgrade the pinned Next.js and ESLint configuration and Lighthouse tooling; retain targeted dependency security overrides.
