@@ -18,6 +18,8 @@ import {
   scriptedInput,
 } from "./test-helpers.mjs";
 
+import { getTestTargets } from "../web/scripts/test-groups.mjs";
+
 import { getSanityApiBaseUrl } from "./proti-sanity-api.mjs";
 import {
   assertNoCanary,
@@ -321,7 +323,7 @@ test("verification dry-run succeeds without pnpm, writes, network requests or sn
       env: { ...isolatedEnv, PATH: "/usr/bin:/bin" },
     });
     assert.equal(result.code, 0, result.stderr);
-    assert.match(result.stdout, /11 steps, dry-run/);
+    assert.match(result.stdout, /12 steps, dry-run/);
     assert.match(result.stdout, /pnpm proti:blocks:check/);
     assert.match(result.stdout, /PROTI_VISUAL_FIXTURES=1/);
     assert.doesNotMatch(result.stdout, /--update-snapshots/);
@@ -404,11 +406,9 @@ test("API boundary and revalidation shortcuts reference their regression suites"
   ]) {
     const command = scripts[name];
     assert.equal(typeof command, "string", `Missing Web script: ${name}`);
-    const tokens = [...command.matchAll(/"([^"]+)"|(\S+)/g)].map(
-      ([, quoted, bare]) => quoted ?? bare,
-    );
-    assert.deepEqual(tokens.slice(0, 2), ["vitest", "run"]);
-    const files = tokens.slice(2);
+    const group = name.slice("test:".length);
+    assert.equal(command, `node scripts/test-groups.mjs ${group}`);
+    const files = getTestTargets(group);
     assert.equal(
       new Set(files).size,
       files.length,
@@ -966,11 +966,9 @@ test("abuse and security commands retain the real receiver and API regression co
   const webScripts = JSON.parse(
     await fs.readFile(path.join(root, "web/package.json"), "utf8"),
   ).scripts;
-  for (const command of [
-    "test:proti",
-    "test:proti:security",
-    "test:proti:abuse",
-  ]) {
+  assert.equal(rootScripts["test:proti"], 'node --test "scripts/*.test.mjs"');
+  await fs.access(path.join(root, "scripts/proti-test-webhook.test.mjs"));
+  for (const command of ["test:proti:security", "test:proti:abuse"]) {
     assert.match(
       rootScripts[command],
       /scripts\/proti-test-webhook\.test\.mjs/,
@@ -995,15 +993,16 @@ test("abuse and security commands retain the real receiver and API regression co
     "src/components/BlockRenderer/Poll.test.tsx",
   ]) {
     assert.ok(
-      webScripts["test:abuse"].split(/\s+/).includes(target),
+      getTestTargets("abuse").includes(target),
       `Missing abuse regression target: ${target}`,
     );
   }
-  assert.ok(
-    webScripts["test:security"]
-      .split(/\s+/)
-      .includes("src/app/api/forms/submit"),
+  assert.equal(webScripts["test:abuse"], "node scripts/test-groups.mjs abuse");
+  assert.equal(
+    webScripts["test:security"],
+    "node scripts/test-groups.mjs security",
   );
+  assert.ok(getTestTargets("security").includes("src/app/api/forms/submit"));
   await fs.access(
     path.join(root, "web/src/app/api/forms/submit/webhook.integration.test.ts"),
   );
@@ -1020,11 +1019,8 @@ test("cache shortcut retains its published, preview, invalidation and response-p
     rootScripts["test:proti:cache"],
     "node --test web/scripts/published-performance-baseline.test.mjs && pnpm --dir web test:cache",
   );
-  const targets = [
-    ...webScripts["test:cache"].matchAll(/"([^"]+)"|(\S+)/g),
-  ].map(([, quoted, bare]) => quoted ?? bare);
-  assert.deepEqual(targets.slice(0, 2), ["vitest", "run"]);
-  const files = targets.slice(2);
+  assert.equal(webScripts["test:cache"], "node scripts/test-groups.mjs cache");
+  const files = getTestTargets("cache");
   assert.equal(new Set(files).size, files.length);
   for (const file of [
     "src/sanity/fetch.test.ts",

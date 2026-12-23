@@ -8,9 +8,11 @@ import {
 } from "@/lib/routing/public-url";
 import { normalizeRequestHost } from "@/lib/security/request-host";
 import { isReservedPageRoute } from "@/lib/routing/route-shapes";
+import { buildTaxonomySegments } from "@/lib/routing/taxonomy-segments";
 
 import { PUBLISHED_SANITY_FETCH_OPTIONS } from "@/sanity/cache";
 import { sanityClient } from "@/sanity/client";
+import { cleanId } from "@/sanity/ids";
 
 import {
   SEARCH_SITE_BY_HOST_QUERY,
@@ -103,10 +105,6 @@ const publishedClient = sanityClient.withConfig({
   perspective: "published",
 });
 
-function cleanId(id?: string): string {
-  return id?.replace(/^drafts\./, "") ?? "";
-}
-
 function getLocaleDefaultIndexing(
   site: SearchSite,
   locale: string,
@@ -198,46 +196,6 @@ function buildPagePath(
   }
 
   return `/${segments.join("/")}`;
-}
-
-function buildTaxonomyPath(
-  taxonomy: SitemapTaxonomy,
-  taxonomyById: Map<string, SitemapTaxonomy>,
-): string[] | null {
-  const segments: string[] = [];
-  const visited = new Set<string>();
-
-  let current: SitemapTaxonomy | undefined = taxonomy;
-
-  while (current) {
-    const currentId = cleanId(current._id);
-
-    if (!currentId || visited.has(currentId)) {
-      return null;
-    }
-
-    visited.add(currentId);
-
-    if (!current.slug) {
-      return null;
-    }
-
-    segments.unshift(current.slug);
-
-    const parentId = cleanId(current.parentId);
-
-    if (!parentId) {
-      break;
-    }
-
-    current = taxonomyById.get(parentId);
-
-    if (!current) {
-      return null;
-    }
-  }
-
-  return segments;
 }
 
 function toLastModified(value?: string): Date | undefined {
@@ -426,7 +384,7 @@ export async function buildSiteSitemap(
   );
 
   for (const item of taxonomy) {
-    const segments = buildTaxonomyPath(item, taxonomyById);
+    const segments = buildTaxonomySegments(item, taxonomyById);
 
     if (!segments || segments.length < 2) {
       continue;

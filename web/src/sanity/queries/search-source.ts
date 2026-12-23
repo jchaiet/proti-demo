@@ -1,5 +1,7 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
+
 import { unstable_cache } from "next/cache";
 import { draftMode } from "next/headers";
 
@@ -41,12 +43,21 @@ export async function canCachePublishedSearchSource(
   }
 }
 
+export interface PublishedSearchSourceSnapshot<T> {
+  data: T;
+  revision: string;
+}
+
 // The query argument is one of three internal GROQ constants, never visitor
 // input. Include it in the cache key so projection edits cannot reuse old data.
 // Use the tokenless published client directly: no request APIs or nested
 // persistent fetch cache inside unstable_cache. The outer cache owns freshness.
 const cachedSource = unstable_cache(
-  async (query: string, siteId: string, locale: string): Promise<unknown> => {
+  async (
+    query: string,
+    siteId: string,
+    locale: string,
+  ): Promise<PublishedSearchSourceSnapshot<unknown>> => {
     const debug = process.env.PROTI_SEARCH_PERF_DEBUG === "1";
     const start = debug ? performance.now() : 0;
     const data = await sanityClient.fetch(
@@ -66,10 +77,13 @@ const cachedSource = unstable_cache(
         }),
       );
     }
-    return data;
+    // The revision is created on refill, not read. It travels with the exact
+    // projection through Data Cache serialization, including dereferenced
+    // content whose changes might not update the parent document's _updatedAt.
+    return { data, revision: randomUUID() };
   },
   [
-    "proti-public-search-source-v1",
+    "proti-public-search-source-v2",
     sanityProjectId,
     sanityDataset,
     sanityApiVersion,
@@ -85,6 +99,10 @@ export async function readCachedPublishedSearchSource<T>(
   query: string,
   siteId: string,
   locale: string,
-): Promise<T> {
-  return (await cachedSource(query, siteId, locale)) as T;
+): Promise<PublishedSearchSourceSnapshot<T>> {
+  return (await cachedSource(
+    query,
+    siteId,
+    locale,
+  )) as PublishedSearchSourceSnapshot<T>;
 }

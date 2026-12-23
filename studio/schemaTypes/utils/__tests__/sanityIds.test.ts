@@ -1,12 +1,27 @@
 import {describe, expect, it} from 'vitest'
 
-import {cleanId, documentIds, draftId, isDraftId, isPublishedId} from '../sanityIds'
+import {
+  cleanId,
+  cleanRequiredId,
+  documentIds,
+  draftId,
+  isDraftId,
+  isPublishedId,
+} from '../sanityIds'
 
 describe('Sanity document ID utilities', () => {
   it('normalizes published and draft ids', () => {
     expect(cleanId('document-1')).toBe('document-1')
     expect(cleanId('drafts.document-1')).toBe('document-1')
     expect(cleanId()).toBe('')
+  })
+
+  it('keeps required-ID semantics and preserves non-draft IDs', () => {
+    expect(cleanRequiredId('drafts.document-1')).toBe('document-1')
+    expect(cleanRequiredId('')).toBe('')
+    expect(cleanRequiredId('versions.release.document-1')).toBe('versions.release.document-1')
+    expect(cleanId('drafts.drafts.document-1')).toBe('drafts.document-1')
+    expect(() => cleanRequiredId(undefined as unknown as string)).toThrow()
   })
 
   it('builds a draft id from either id form', () => {

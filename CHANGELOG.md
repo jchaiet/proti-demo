@@ -2,6 +2,12 @@
 
 All notable Proti baseline changes are recorded here.
 
+## v0.8.1 — Dependency Security Maintenance & Optional Links (candidate)
+
+- Upgrade the pinned Next.js and ESLint configuration and Lighthouse tooling; retain targeted dependency security overrides.
+- Restore optional No Link authoring and rendering while retaining required navigation/CTA destination validation.
+- See [v0.8.1 release notes](docs/releases/v0.8.1.md) for the dependency details and [release checklist](docs/RELEASE_CHECKLIST.md) for pending release verification.
+
 ## v0.8.0 — Reusable Content Workflows & Studio Authoring
 
 ### Added

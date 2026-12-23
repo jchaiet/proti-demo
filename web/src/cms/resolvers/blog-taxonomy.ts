@@ -8,6 +8,7 @@ import { resolveCardImageSrcSet } from "./card-image";
 import { buildLocaleLinks } from "@/lib/routing/public-url";
 
 import { sanityFetch } from "@/sanity/fetch";
+import { cleanId } from "@/sanity/ids";
 
 export interface BlogTaxonomyTerm {
   _id: string;
@@ -94,10 +95,6 @@ type BlogTaxonomyListRecord = Omit<
 > & {
   image?: CmsImage;
 };
-
-function cleanId(id?: string): string {
-  return id?.replace(/^drafts\./, "") ?? "";
-}
 
 function normalizeSegments(segments: string[]): string[] {
   return segments

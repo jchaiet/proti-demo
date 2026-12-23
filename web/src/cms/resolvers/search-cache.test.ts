@@ -13,7 +13,7 @@ import {
 } from "@/sanity/queries/search";
 
 const mocks = vi.hoisted(() => ({
-  entries: new Map<string, unknown>(),
+  entries: new Map<string, string>(),
   registrations: [] as Array<{ keyParts: string[]; options: unknown }>,
   draftMode: vi.fn(),
   published: vi.fn(),
@@ -38,10 +38,11 @@ vi.mock("next/cache", () => ({
     mocks.registrations.push({ keyParts, options });
     return async (...args: TArgs): Promise<TResult> => {
       const key = JSON.stringify([keyParts, args]);
-      if (mocks.entries.has(key)) return mocks.entries.get(key) as TResult;
+      const cached = mocks.entries.get(key);
+      if (cached !== undefined) return JSON.parse(cached) as TResult;
       const result = await fetcher(...args);
-      // Simulate the Data Cache JSON round trip, rather than object identity.
-      mocks.entries.set(key, JSON.parse(JSON.stringify(result)));
+      // Every hit has fresh object identity, but the same source revision.
+      mocks.entries.set(key, JSON.stringify(result));
       return result;
     };
   },
@@ -155,7 +156,7 @@ describe("published Search dataset cache", () => {
     expect(mocks.registrations).toEqual([
       {
         keyParts: [
-          "proti-public-search-source-v1",
+          "proti-public-search-source-v2",
           "test-project",
           "test-dataset",
           "2026-08-20",
@@ -326,14 +327,45 @@ describe("published Search dataset cache", () => {
       "site",
       "taxonomy",
     ]);
-    expect(
-      records
-        .filter((entry) => entry.stage === "resolver")
-        .every((entry) => entry.sourceCacheEligible),
-    ).toBe(true);
+    const resolverRecords = records.filter(
+      (entry) => entry.stage === "resolver",
+    );
+    expect(resolverRecords.every((entry) => entry.sourceCacheEligible)).toBe(
+      true,
+    );
+    expect(resolverRecords.map((entry) => entry.preparedCacheStatus)).toEqual([
+      "miss",
+      "hit",
+    ]);
     expect(JSON.stringify(records)).not.toMatch(
       /visitor-private-term|Published nutrition|site-a/,
     );
+  });
+
+  it("reuses preparation for concurrent requests after the source is warm, but not for Draft Mode", async () => {
+    await searchContent(base);
+    vi.stubEnv("PROTI_SEARCH_PERF_DEBUG", "1");
+    const log = vi.spyOn(console, "info").mockImplementation(() => {});
+    const list = { ...base, respectSeoVisibility: false };
+    const results = await Promise.all([
+      searchContent(list),
+      searchContent({ ...list, query: "missing" }),
+      searchContent({ ...list, query: "published" }),
+    ]);
+    expect(results.map((result) => result.total)).toEqual([1, 0, 1]);
+    draftEnabled = true;
+    expect(
+      (await searchContent({ ...list, perspective: "request" })).results[0]
+        ?.title,
+    ).toBe("Editorial nutrition");
+    draftEnabled = false;
+    expect((await searchContent(list)).results[0]?.title).toBe(publishedTitle);
+    const records = log.mock.calls.map((call) => JSON.parse(String(call[1])));
+    expect(
+      records
+        .filter((entry) => entry.stage === "resolver")
+        .map((entry) => entry.preparedCacheStatus),
+    ).toEqual(["miss", "hit", "hit", "bypass", "hit"]);
   });
 
   it("refreshes all sources after an authenticated webhook registers the dataset tag", async () => {
@@ -381,6 +413,7 @@ describe("published Search freshness across webhook events", () => {
   let ownerLocale: string;
   let authorName: string;
   let taxonomyTitle: string;
+  let taxonomyParentSlug: string;
   let sharedBody: string;
   let defaultIndexing: "index" | "noindex";
 
@@ -403,6 +436,7 @@ describe("published Search freshness across webhook events", () => {
     ownerLocale = "en-us";
     authorName = "Author original";
     taxonomyTitle = "Nutrition original";
+    taxonomyParentSlug = "topics";
     sharedBody = "Shared original";
     defaultIndexing = "index";
     mocks.published.mockImplementation(async (query, params) => {
@@ -410,6 +444,7 @@ describe("published Search freshness across webhook events", () => {
         _id: "taxonomy-a",
         title: taxonomyTitle,
         slug: "nutrition",
+        parentId: "taxonomy-parent",
       };
       if (query === SEARCH_SITE_SETTINGS_QUERY) {
         return {
@@ -417,7 +452,11 @@ describe("published Search freshness across webhook events", () => {
           defaultIndexing,
         };
       }
-      if (query === SEARCH_TAXONOMY_QUERY) return [taxonomy];
+      if (query === SEARCH_TAXONOMY_QUERY)
+        return [
+          taxonomy,
+          { _id: "taxonomy-parent", title: "Topics", slug: taxonomyParentSlug },
+        ];
       if (query === SEARCH_CONTENT_QUERY) {
         if (
           !exists ||
@@ -532,6 +571,56 @@ describe("published Search freshness across webhook events", () => {
     expect(
       (await searchContent({ ...base, query: "shared revised" })).total,
     ).toBe(1);
+  });
+
+  it("rebuilds if only one of the three source projections refills", async () => {
+    function expire(query: string) {
+      for (const key of mocks.entries.keys()) {
+        const [, args] = JSON.parse(key);
+        if (args[0] === query) mocks.entries.delete(key);
+      }
+    }
+
+    expect((await searchContent(base)).results[0]?.taxonomy?.[0]?.path).toBe(
+      "topics/nutrition",
+    );
+    taxonomyParentSlug = "updated-topics";
+    expire(SEARCH_TAXONOMY_QUERY);
+    expect((await searchContent(base)).results[0]?.taxonomy?.[0]?.path).toBe(
+      "updated-topics/nutrition",
+    );
+    expect(mocks.published).toHaveBeenCalledTimes(4);
+
+    defaultIndexing = "noindex";
+    expire(SEARCH_SITE_SETTINGS_QUERY);
+    expect((await searchContent(base)).total).toBe(0);
+    expect(mocks.published).toHaveBeenCalledTimes(5);
+
+    sharedBody = "New visible copy";
+    expire(SEARCH_CONTENT_QUERY);
+    const list = { ...base, respectSeoVisibility: false };
+    expect(
+      (await searchContent({ ...list, query: "shared original" })).total,
+    ).toBe(0);
+    expect(
+      (await searchContent({ ...list, query: "new visible copy" })).total,
+    ).toBe(1);
+    expect(mocks.published).toHaveBeenCalledTimes(6);
+  });
+
+  it("keeps cached taxonomy metadata private from response consumers", async () => {
+    const first = await searchContent(base);
+    first.results[0]!.taxonomy![0]!.title = "Mutated response";
+    first.results[0]!.taxonomy!.push({
+      id: "fake",
+      title: "Fake",
+      path: "fake",
+    });
+    const second = await searchContent(base);
+    expect(second.results[0]?.taxonomy).toEqual([
+      { id: "taxonomy-a", title: taxonomyTitle, path: "topics/nutrition" },
+    ]);
+    expect(mocks.published).toHaveBeenCalledTimes(3);
   });
 
   it("invalidates both old and new Site/locale scopes after a move", async () => {

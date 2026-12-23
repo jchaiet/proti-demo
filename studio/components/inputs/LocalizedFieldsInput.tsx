@@ -11,7 +11,8 @@ import {
   useFormValue,
 } from 'sanity'
 
-const API_VERSION = '2026-08-21'
+import {API_VERSION} from '../../lib/apiVersion'
+import {cleanId} from '../../schemaTypes/utils/sanityIds'
 
 export type LocalizedTranslationValue = {
   _key: string
@@ -73,10 +74,6 @@ type TranslationIssue = {
   locale?: string
 
   message: string
-}
-
-function cleanId(id?: string): string {
-  return id?.replace(/^drafts\./, '') ?? ''
 }
 
 function createKey(): string {

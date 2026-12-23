@@ -4,6 +4,8 @@ import {
 } from "@/lib/routing/public-url";
 import { isReservedPageRoute } from "@/lib/routing/route-shapes";
 
+import { cleanId } from "@/sanity/ids";
+
 import type { RevalidationDocumentSnapshot, RevalidationLocale } from "./types";
 
 export type RoutePageRecord = {
@@ -51,10 +53,6 @@ export interface SitePublicRouteIndex {
   authors?: RouteAuthorRecord[];
   taxonomy?: RouteTaxonomyRecord[];
   redirects?: RouteRedirectRecord[];
-}
-
-function cleanId(id?: string): string {
-  return id?.replace(/^drafts\./, "") ?? "";
 }
 
 function unique(values: Iterable<string>): string[] {

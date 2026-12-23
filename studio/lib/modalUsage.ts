@@ -1,3 +1,6 @@
+import {cleanRequiredId} from '../schemaTypes/utils/sanityIds'
+import {summarizeUsageDocuments, usageTitle, type UsageDocument} from './usageDocuments'
+
 /**
  * Find stored Modal references across the document types that can contain CTA
  * objects. A Site/Locale reassignment must not hide existing references.
@@ -10,13 +13,8 @@ export const MODAL_USAGE_PREDICATE = `
   (references($modalId) || references($draftModalId))
 `
 
-export type ModalUsageDocument = {
-  _id: string
-  _originalId?: string
+export type ModalUsageDocument = UsageDocument & {
   _type: 'page' | 'blog' | 'singleton' | 'navigationHeader' | 'modal'
-  title?: string
-  site?: {_ref?: string}
-  locale?: string
 }
 
 type ModalUsageType = ModalUsageDocument['_type']
@@ -32,7 +30,7 @@ const LABELS: Record<ModalUsageType, string> = {
 const ORDER: ModalUsageType[] = ['page', 'blog', 'navigationHeader', 'singleton', 'modal']
 
 export function canonicalModalDocumentId(id: string): string {
-  return id.replace(/^drafts\./, '')
+  return cleanRequiredId(id)
 }
 
 /** Prefer the draft when a document has both draft and published representations. */
@@ -41,31 +39,7 @@ export function summarizeModalUsages(
   siteId: string,
   locale: string,
 ) {
-  const byId = new Map<string, ModalUsageDocument>()
-
-  for (const document of documents) {
-    if (!ORDER.includes(document._type)) continue
-    const id = canonicalModalDocumentId(document._originalId || document._id)
-    const existing = byId.get(id)
-    const isDraft =
-      document._id.startsWith('drafts.') || document._originalId?.startsWith('drafts.') === true
-    const existingIsDraft =
-      existing &&
-      (existing._id.startsWith('drafts.') || existing._originalId?.startsWith('drafts.') === true)
-
-    if (!existing || (isDraft && !existingIsDraft)) byId.set(id, document)
-  }
-
-  const usages = [...byId.values()].sort((a, b) => {
-    const order = ORDER.indexOf(a._type) - ORDER.indexOf(b._type)
-    return order || (a.title || '').localeCompare(b.title || '')
-  })
-
-  const outOfScope = usages.filter(
-    (usage) =>
-      canonicalModalDocumentId(usage.site?._ref || '') !== canonicalModalDocumentId(siteId) ||
-      usage.locale !== locale,
-  )
+  const {usages, outOfScope} = summarizeUsageDocuments(documents, ORDER, siteId, locale)
 
   const counts = Object.fromEntries(
     ORDER.map((type) => [type, usages.filter((usage) => usage._type === type).length]),
@@ -76,9 +50,7 @@ export function summarizeModalUsages(
 
 export function modalUsageTitle(usage: ModalUsageDocument, outsideScope: boolean): string {
   const label = LABELS[usage._type]
-  const title =
-    typeof usage.title === 'string' && usage.title.trim() ? usage.title.trim() : `Untitled ${label}`
-  return `${label}: ${title}${outsideScope ? ' · Different Site/Locale' : ''}`
+  return usageTitle(usage, label, outsideScope)
 }
 
 export function modalUsageBreakdown(counts: Record<ModalUsageType, number>): string {

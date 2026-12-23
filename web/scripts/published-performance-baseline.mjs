@@ -6,6 +6,12 @@ import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { performance } from "node:perf_hooks";
 
+import {
+  medianOfSorted,
+  nearestRank,
+  roundTenth as round,
+} from "./benchmark-stats.mjs";
+
 const USAGE = `Usage: node web/scripts/published-performance-baseline.mjs
   --base-url http://localhost:3000 --path / [--path /published-page ...]
   [--samples 5] [--warmup 1] [--delay-ms 250] [--json-out PATH]
@@ -113,7 +119,6 @@ export function parseArguments(args) {
   };
 }
 
-const round = (n) => Math.round(n * 10) / 10;
 const MAX_HTML_BYTES = 32 * 1024 * 1024;
 const CACHE_HEADERS = [
   "cache-control",
@@ -280,14 +285,9 @@ export function summarize(samples) {
   if (!samples.length) throw new Error("No samples");
   const stats = (key) => {
     const sorted = samples.map((item) => item[key]).sort((a, b) => a - b);
-    const middle = Math.floor(sorted.length / 2);
     return {
-      median: round(
-        sorted.length % 2
-          ? sorted[middle]
-          : (sorted[middle - 1] + sorted[middle]) / 2,
-      ),
-      p95: sorted[Math.ceil(sorted.length * 0.95) - 1],
+      median: round(medianOfSorted(sorted)),
+      p95: nearestRank(sorted, 0.95),
     };
   };
   return {

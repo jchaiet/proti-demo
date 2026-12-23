@@ -10,6 +10,9 @@ import {
   parseArguments as parsePublishedArguments,
 } from "./published-performance-baseline.mjs";
 
+import { distribution, roundTenth as round } from "./benchmark-stats.mjs";
+export { distribution } from "./benchmark-stats.mjs";
+
 const LEVELS = [1, 5, 10];
 const WARMUP = 2;
 const PAUSE_MS = 1000;
@@ -76,22 +79,6 @@ export function parseArguments(args) {
       throw new Error(`Not a supported public page pathname: ${path}`);
   }
   return { origin, paths, samples, jsonOut };
-}
-
-const round = (n) => Math.round(n * 10) / 10;
-export function distribution(values) {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return {
-    min: round(sorted[0]),
-    median: round(
-      sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2,
-    ),
-    p95: round(sorted[Math.ceil(sorted.length * 0.95) - 1]),
-    p99: round(sorted[Math.ceil(sorted.length * 0.99) - 1]),
-    max: round(sorted.at(-1)),
-  };
 }
 
 export async function measurePage(origin, path, timeoutMs = TIMEOUT_MS) {

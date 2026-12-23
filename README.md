@@ -2,7 +2,7 @@
 
 Proti is a reusable website and CMS starter built with **Next.js, Sanity Studio, and Mino UI**. It supports multi-site and multi-locale routing, structured content, translations, search, SEO/structured data, visual editing, webhook revalidation, automated testing, and CI.
 
-**Release target: v0.8.0 (candidate).** This release polishes reusable content workflows in Studio: Singleton and Modal usage visibility, scoped Modal authoring, and navigation/link validation. See [v0.8.0 release notes](docs/releases/v0.8.0.md) and the [release checklist](docs/RELEASE_CHECKLIST.md). Earlier release notes remain under [`docs/releases/`](docs/releases/).
+**Release target: v0.8.1 (candidate).** This maintenance release contains dependency security fixes and optional-link corrections. See [v0.8.1 release notes](docs/releases/v0.8.1.md) and the [release checklist](docs/RELEASE_CHECKLIST.md). Earlier release notes remain under [`docs/releases/`](docs/releases/).
 
 ## Repository structure
 

@@ -2,6 +2,8 @@ import {Button, Card, Stack, Text} from '@sanity/ui'
 import {useEffect, useState} from 'react'
 import {set, type StringInputProps, useClient, useFormValue} from 'sanity'
 
+import {API_VERSION} from '../../lib/apiVersion'
+
 type PageReference = {
   _ref?: string
 }
@@ -24,7 +26,7 @@ function generateSlug(value: string): string {
 
 export function PageSlugInput(props: StringInputProps) {
   const client = useClient({
-    apiVersion: '2026-08-21',
+    apiVersion: API_VERSION,
   })
 
   const title = useFormValue(['title']) as string | undefined

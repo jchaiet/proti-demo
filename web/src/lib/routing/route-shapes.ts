@@ -1,3 +1,11 @@
+/** Public route prefixes shared by Search and dynamic Document Lists. */
+export const CONTENT_ROUTE_PREFIXES = {
+  article: "articles",
+  blog: "blog",
+  news: "news",
+  resource: "resources",
+} as const;
+
 export function getAuthorSlug(segments: string[]): string | null {
   if (segments.length !== 2 || segments[0] !== "authors") {
     return null;

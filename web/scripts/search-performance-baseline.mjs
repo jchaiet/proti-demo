@@ -13,6 +13,7 @@
 
 import { writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
+import { nearestRank, roundTenth } from "./benchmark-stats.mjs";
 
 function usage() {
   return `Proti search baseline (read-only, Node 20+)
@@ -120,8 +121,7 @@ function makePath(pathname, parameters) {
 function percentile(values, proportion) {
   const sorted = [...values].sort((a, b) => a - b);
   if (!sorted.length) return null;
-  const index = Math.max(0, Math.ceil(proportion * sorted.length) - 1);
-  return Math.round(sorted[index] * 10) / 10;
+  return roundTenth(nearestRank(sorted, proportion));
 }
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

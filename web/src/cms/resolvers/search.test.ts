@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 import type { SanityFetchOptions } from "@/sanity/fetch";
+import type { SearchContentOptions } from "@/cms/types/search";
 import {
   SEARCH_CONTENT_QUERY,
   SEARCH_SITE_SETTINGS_QUERY,
@@ -1265,4 +1266,181 @@ it("does not prepare images for documents that fail query matching", async () =>
     "card",
   );
   expect(mocks.resolveSanityImageSrcSet).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { canonicalUrl: "#section", included: true },
+  { canonicalUrl: "nutrition/", included: true },
+  { canonicalUrl: "/health/nutrition", included: true },
+  {
+    canonicalUrl: "https://example.com/health/nutrition/#section",
+    included: true,
+  },
+  {
+    canonicalUrl: "https://example.com/health/nutrition?other=1",
+    included: false,
+  },
+  { canonicalUrl: "https://other.example/health/nutrition", included: false },
+  { canonicalUrl: "https://[", included: false },
+])(
+  "preserves Search's document-relative canonical policy ($canonicalUrl)",
+  async ({ canonicalUrl, included }) => {
+    documents = [
+      { _id: "parent", _type: "page", title: "Health", slug: "health" },
+      { ...publishedPage, parentId: "parent", seo: { canonicalUrl } },
+    ];
+    const response = await searchContent(perspectiveOptions);
+    expect(response.results.map((result) => result.href)).toEqual(
+      included ? ["/health/nutrition"] : [],
+    );
+  },
+);
+
+it("preserves Search's first-domain fallback rather than the sitemap fallback", async () => {
+  installFetchMock({ ...site, canonicalDomain: " ", domains: ["example.com"] });
+  documents = [
+    {
+      ...publishedPage,
+      seo: { canonicalUrl: "https://example.com/nutrition" },
+    },
+    { ...publishedPage, _id: "no-override", slug: "other" },
+  ];
+  const response = await searchContent(perspectiveOptions);
+  expect(response.results.map((result) => result.href)).toEqual(["/other"]);
+});
+
+it("preserves Search's existing homepage-ancestor handling and rejects incomplete chains", async () => {
+  documents = [
+    { _id: "home", _type: "page", title: "Home", isHomepage: true },
+    { ...publishedPage, parentId: "home" },
+    { ...publishedPage, _id: "missing", slug: "missing", parentId: "absent" },
+    { ...publishedPage, _id: "cycle", slug: "cycle", parentId: "drafts.cycle" },
+  ];
+  const response = await searchContent({
+    ...perspectiveOptions,
+    locale: "es-us",
+  });
+  expect(response.results.map((result) => result.href)).toEqual([
+    "/es-us/nutrition",
+  ]);
+});
+
+const customSortCases = [
+  { sort: "custom:date:asc", expected: ["a", "t", "z", "b", "m"] },
+  { sort: "custom:date:desc", expected: ["z", "t", "a", "b", "m"] },
+  { sort: "custom:title:asc", expected: ["a", "b", "m", "t", "z"] },
+  { sort: "custom:title:desc", expected: ["z", "t", "m", "b", "a"] },
+  { sort: "custom:content-type:asc", expected: ["b", "a", "m", "t", "z"] },
+  { sort: "custom:content-type:desc", expected: ["z", "t", "m", "a", "b"] },
+  { sort: "custom:file-type:asc", expected: ["a", "m", "z", "t", "b"] },
+  { sort: "custom:file-type:desc", expected: ["b", "z", "t", "m", "a"] },
+] as const;
+
+function customSortDocuments(): MockDocument[] {
+  return [
+    {
+      _id: "z",
+      _type: "resource",
+      title: "Zulu",
+      publishedAt: "2026-03-01",
+      fileType: "PDF",
+    },
+    {
+      _id: "a",
+      _type: "blog",
+      title: "alpha",
+      publishedAt: "2026-01-01",
+    },
+    {
+      _id: "b",
+      _type: "article",
+      title: "Bravo",
+      publishedAt: "invalid",
+      fileType: "ZIP",
+    },
+    { _id: "m", _type: "news", title: "Mike", fileType: "DOC" },
+    {
+      _id: "t",
+      _type: "page",
+      title: "Tango",
+      _updatedAt: "2026-02-01",
+      fileType: "pdf",
+    },
+  ].map((document) => ({
+    ...document,
+    slug: document._id,
+    locale: "en-us",
+    sections: [{ _type: "contentBlock", body: "nutrition" }],
+  }));
+}
+
+const customSortOptions = {
+  siteId: "site-proti",
+  locale: "en-us",
+  types: ["page", "article", "blog", "news", "resource"],
+  includeAllOnEmptyQuery: true,
+  perspective: "request",
+  respectSeoVisibility: false,
+  pageSize: 2,
+} satisfies Omit<SearchContentOptions, "query">;
+
+it.each(customSortCases)(
+  "sorts $sort across the entire eligible result set before pagination for browse and query",
+  async ({ sort, expected }) => {
+    documents = customSortDocuments();
+
+    for (const query of ["", "nutrition"]) {
+      const ids: string[] = [];
+      for (const page of [1, 2, 3]) {
+        const response = await searchContent({
+          ...customSortOptions,
+          query,
+          sort,
+          page,
+        });
+
+        expect(response.sort).toBe(sort);
+        expect(response.total).toBe(5);
+        expect(response.totalPages).toBe(3);
+        ids.push(...response.results.map((result) => result.id));
+      }
+      expect(ids).toEqual(expected);
+    }
+  },
+);
+
+it("applies custom ordering before the authored result limit and page clamp", async () => {
+  documents = customSortDocuments();
+
+  const response = await searchContent({
+    ...customSortOptions,
+    query: "",
+    sort: "custom:title:asc",
+    maxResults: 3,
+    page: 99,
+  });
+
+  expect(response.total).toBe(3);
+  expect(response.totalPages).toBe(2);
+  expect(response.page).toBe(2);
+  expect(response.results.map((result) => result.id)).toEqual(["m"]);
+});
+
+it("preserves the standard oldest policy for invalid and missing dates", async () => {
+  documents = customSortDocuments();
+
+  const response = await searchContent({
+    ...customSortOptions,
+    query: "",
+    sort: "oldest",
+    pageSize: 10,
+  });
+
+  expect(response.results.map((result) => result.id)).toEqual([
+    "b",
+    "m",
+    "a",
+    "t",
+    "z",
+  ]);
 });

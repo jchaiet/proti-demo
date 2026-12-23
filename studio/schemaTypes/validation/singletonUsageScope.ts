@@ -7,7 +7,7 @@ import {
   type SingletonUsageDocument,
 } from '../../lib/singletonUsage'
 
-const API_VERSION = '2026-08-21'
+import {API_VERSION} from '../../lib/apiVersion'
 
 type SingletonDocument = {
   _id?: string

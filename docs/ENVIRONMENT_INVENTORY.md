@@ -57,7 +57,7 @@ See [Form webhook routing](FORMS_WEBOOK_ROUTING.md). Store the complete named de
 | `POLL_VISITOR_SECRET`  | Secret               | Feature; runtime     | At least 32 characters after trimming for validation; signs anonymous vote history. Needed even for cookie-aware GET status. Rotation invalidates old histories. |
 | `POLL_ALLOWED_ORIGINS` | Server configuration | Feature; runtime     | Explicit comma-separated origins for production POSTs; same-origin fallback in development only. No automatic Vercel fallback.                                   |
 
-Both status and vote handlers also need `SANITY_API_WRITE_TOKEN`. Without token and visitor secret the feature returns 503; this is not a global website startup failure. Origin configuration affects POST. Existing signed cookies do not provide exact-once voting across cleared cookies or browsers. See [Poll diagnostics](POLLS_OPERATIONAL_DIAGNOSTICS.md).
+Both status and vote handlers also need `SANITY_API_WRITE_TOKEN`. Without token and visitor secret the feature returns 503; this is not a global website startup failure. Origin configuration affects POST. Existing signed cookies do not provide exact-once voting across cleared cookies or browsers. See [Poll diagnostics](POLL_OPERATIONAL_DIAGNOSTICS.md).
 
 ### Retired rate-limit settings
 

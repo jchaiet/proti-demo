@@ -32,6 +32,12 @@ export function getLocalePrefix(locale: string, defaultLocale: string): string {
   return locale === defaultLocale ? "" : `/${locale}`;
 }
 
+/** Join an already prepared route path and locale prefix without normalizing either. */
+export function prefixPublicPath(path: string, localePrefix: string): string {
+  if (!localePrefix) return path;
+  return path === "/" ? localePrefix : `${localePrefix}${path}`;
+}
+
 export function buildLocalePublicPath({
   locale,
   defaultLocale,
@@ -44,18 +50,10 @@ export function buildLocalePublicPath({
   const routePath = normalizePublicPath(path);
   const localePrefix = getLocalePrefix(locale, defaultLocale);
 
-  if (!localePrefix) {
-    return routePath;
-  }
-
-  if (routePath === "/") {
-    return localePrefix;
-  }
-
-  return `${localePrefix}${routePath}`;
+  return prefixPublicPath(routePath, localePrefix);
 }
 
-function normalizeDomain(value?: string): string | undefined {
+export function normalizePublicDomain(value?: string): string | undefined {
   if (!value) {
     return undefined;
   }
@@ -80,8 +78,8 @@ export function getSiteOrigin(
   canonicalDomain?: string,
 ): string | null {
   const domain =
-    normalizeDomain(canonicalDomain) ??
-    (domains ?? []).map(normalizeDomain).find(Boolean);
+    normalizePublicDomain(canonicalDomain) ??
+    (domains ?? []).map(normalizePublicDomain).find(Boolean);
 
   if (!domain) {
     return null;

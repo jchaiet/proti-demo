@@ -3,24 +3,9 @@ import ComposeSparklesIcon from '@sanity/icons/ComposeSparkles'
 
 import type {StructureBuilder} from 'sanity/structure'
 
-type SiteLocale = {
-  code?: string
-  label?: string
-}
+import {structureId} from './structureId'
 
-type Site = {
-  _id: string
-  name?: string
-  locales?: SiteLocale[]
-}
-
-function cleanId(id: string): string {
-  return id.replace(/^drafts\./, '')
-}
-
-function structureId(value: string): string {
-  return value.replace(/[^a-zA-Z0-9_-]/g, '-')
-}
+import {siteLocaleItems, type Site} from './siteLocaleItems'
 
 function localeBlogs(S: StructureBuilder, siteId: string, locale: string) {
   return S.documentList()
@@ -81,34 +66,9 @@ export function blogSiteList(S: StructureBuilder, sites: Site[]) {
         .id('blog-sites')
         .title('Blog')
         .items(
-          sites.map((site) => {
-            const siteId = cleanId(site._id)
-
-            const locales = (site.locales ?? []).filter(
-              (
-                locale,
-              ): locale is SiteLocale & {
-                code: string
-              } => Boolean(locale.code),
-            )
-
-            return S.listItem()
-              .id(`blog-site-${structureId(siteId)}`)
-              .title(site.name ?? 'Unnamed Site')
-              .child(
-                S.list()
-                  .id(`blog-locales-${structureId(siteId)}`)
-                  .title(site.name ?? 'Unnamed Site')
-                  .items(
-                    locales.map((locale) =>
-                      S.listItem()
-                        .id(`blog-locale-${structureId(siteId)}-${structureId(locale.code)}`)
-                        .title(locale.label ? `${locale.label} (${locale.code})` : locale.code)
-                        .child(localeBlogs(S, siteId, locale.code)),
-                    ),
-                  ),
-              )
-          }),
+          siteLocaleItems(S, sites, 'blog', (item, siteId, locale) =>
+            item.child(localeBlogs(S, siteId, locale)),
+          ),
         ),
     )
 }

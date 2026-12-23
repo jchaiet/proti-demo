@@ -2,7 +2,7 @@ import type {ValidationContext} from 'sanity'
 
 import {cleanId, isDraftId, isPublishedId} from '../utils/sanityIds'
 
-const API_VERSION = '2026-08-21'
+import {API_VERSION} from '../../lib/apiVersion'
 
 type PageReference = {
   _ref?: string

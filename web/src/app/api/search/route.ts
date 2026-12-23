@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getRequestHost } from "@/lib/security/request-host";
 import { searchContent } from "@/cms/resolvers/search";
+import { parsePositiveInt } from "@/cms/search/params";
 
 import type {
   SearchContentType,
@@ -37,16 +38,6 @@ const VALID_SORTS = new Set<SearchSort>([
 ]);
 
 const VALID_TAXONOMY_MATCH = new Set<SearchTaxonomyMatch>(["any", "all"]);
-
-function parsePositiveInt(value: string | null, fallback: number): number {
-  if (!value) {
-    return fallback;
-  }
-
-  const parsed = Number.parseInt(value, 10);
-
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
 
 function parseTypes(value: string | null): SearchContentType[] {
   if (!value) {

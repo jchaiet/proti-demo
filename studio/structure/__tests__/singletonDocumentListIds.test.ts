@@ -4,7 +4,7 @@ import {describe, expect, it} from 'vitest'
 // A navigation item with a custom management pane should be S.listItem(),
 // not S.documentListItem(), which tries to load a document-status preview.
 // Direct document actions (Edit and Used On pages/blogs) must keep real IDs.
-const source = readFileSync(new URL('../index.ts', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../singletonSection.ts', import.meta.url), 'utf8')
 
 describe('Singleton structure document identity', () => {
   it('uses a navigation list item for the Singleton management pane, not a document preview', () => {

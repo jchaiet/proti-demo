@@ -7,6 +7,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
+import { roundTenth as round } from "./benchmark-stats.mjs";
+
 const METRICS = ["totalP50Ms", "totalP95Ms", "ttfbP50Ms", "ttfbP95Ms"];
 
 function usage() {
@@ -107,8 +109,6 @@ function asCases(run, label) {
   }
   return byName;
 }
-
-const round = (number) => Math.round(number * 10) / 10;
 
 export function compareRuns(before, after, options = {}) {
   const baseline = asCases(before, "Before");

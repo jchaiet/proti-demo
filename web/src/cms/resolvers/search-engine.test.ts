@@ -555,3 +555,35 @@ it.each([
   });
   expect(mocks.fetch).not.toHaveBeenCalled();
 });
+
+it("continues to require absolute self-canonicals for sitemap entries", async () => {
+  state.pages = [
+    {
+      _id: "relative",
+      locale: "en-us",
+      slug: "relative",
+      seo: { canonicalUrl: "/relative" },
+    },
+    {
+      _id: "fragment",
+      locale: "en-us",
+      slug: "fragment",
+      seo: { canonicalUrl: "#section" },
+    },
+    {
+      _id: "invalid",
+      locale: "en-us",
+      slug: "invalid",
+      seo: { canonicalUrl: "https://[" },
+    },
+    {
+      _id: "valid",
+      locale: "en-us",
+      slug: "valid",
+      seo: { canonicalUrl: "https://example.com/valid/#section" },
+    },
+  ];
+  expect(
+    (await buildSiteSitemap("example.com")).map((entry) => entry.url),
+  ).toEqual(["https://example.com/valid"]);
+});

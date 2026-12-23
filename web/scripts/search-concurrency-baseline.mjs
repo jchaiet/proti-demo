@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
-import { distribution } from "./published-concurrency-baseline.mjs";
+import { distribution, roundTenth as round } from "./benchmark-stats.mjs";
 import { assertNoStorePolicy } from "./published-performance-baseline.mjs";
 
 const LEVELS = [1, 5, 10];
@@ -13,7 +13,6 @@ const PAUSE_MS = 1000;
 const TIMEOUT_MS = 10_000;
 const MAX_BYTES = 4 * 1024 * 1024;
 const PAGE_SIZE = 12;
-const round = (n) => Math.round(n * 10) / 10;
 const USAGE = `Usage: node web/scripts/search-concurrency-baseline.mjs
   --base-url http://localhost:3000 --locale en-us --term first --second-term widget
   [--missing-term proti-benchmark-no-match-7f3a] [--samples 20] [--json-out PATH]

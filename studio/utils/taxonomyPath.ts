@@ -1,13 +1,11 @@
+import {cleanId} from '../schemaTypes/utils/sanityIds'
+
 export const MAX_TAXONOMY_PATH_DEPTH = 50
 
 export type TaxonomyPathNode = {
   _id: string
   parentId?: string
   slug?: string
-}
-
-function cleanId(id?: string): string {
-  return id?.replace(/^drafts\./, '') ?? ''
 }
 
 export function buildTaxonomyPath(

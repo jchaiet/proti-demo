@@ -1372,3 +1372,165 @@ it.each([false, true])(
     }
   },
 );
+
+it("retains the bounded listing path and paginates without filtering when All is selected", async () => {
+  mocks.resolveDynamicDocumentList.mockResolvedValue(
+    ["first", "second", "third"].map((id) => ({
+      id,
+      contentType: "blog",
+      cardType: "article",
+      title: id,
+      url: `/blog/${id}`,
+    })),
+  );
+
+  const mapped = await mapDocumentListBlock(
+    asBlock({
+      _key: "all-list",
+      _type: "documentListBlock",
+      sourceMode: "dynamic",
+      dynamicContentTypes: ["blog"],
+      enableFilters: true,
+      filterLogic: "checkbox",
+      filterOptions: [{ label: "All", value: "all" }],
+      enablePagination: true,
+      itemsPerPage: 1,
+      dynamicLimit: 24,
+    }),
+    {
+      siteId: "site-proti",
+      locale: "en-us",
+      searchParams: { filter: [" ALL ", "invalid,all"], page: "2" },
+    },
+  );
+
+  expect(mocks.searchContent).not.toHaveBeenCalled();
+  expect(mocks.resolveDynamicDocumentList).toHaveBeenCalledWith(
+    expect.objectContaining({ limit: 24, sort: "newest" }),
+  );
+  expect(mapped.props.documents.map((item) => item.id)).toEqual(["second"]);
+  expect(mapped.serverState).toMatchObject({
+    selectedFilter: ["all"],
+    currentPage: 2,
+    totalPages: 3,
+    totalResults: 3,
+  });
+});
+
+it("applies the same allowlist, deduplication and radio cap to content and taxonomy selections", async () => {
+  mocks.searchContent.mockResolvedValue({
+    query: "",
+    locale: "en-us",
+    page: 1,
+    pageSize: 9,
+    total: 0,
+    totalPages: 0,
+    sort: "newest",
+    results: [],
+  });
+
+  const mapped = await mapDocumentListBlock(
+    asBlock({
+      _key: "radio-list",
+      _type: "documentListBlock",
+      sourceMode: "dynamic",
+      dynamicContentTypes: ["blog"],
+      enableFilters: true,
+      filterLogic: "radio",
+      filterOptions: [
+        { label: "Blog", value: "blog" },
+        { label: "Page", value: "page" },
+      ],
+      taxonomyFilterGroups: [
+        {
+          _key: "topic",
+          title: "Topic",
+          logic: "radio",
+          matchLogic: "all",
+          taxonomy: [
+            { _id: "tax-a", title: "A" },
+            { _id: "tax-b", title: "B" },
+          ],
+        },
+      ],
+    }),
+    {
+      siteId: "site-proti",
+      locale: "en-us",
+      searchParams: {
+        filter: ["unknown, BLOG ", "blog,page"],
+        "taxonomy.topic": ["unknown,TAX-B", "tax-a,tax-b"],
+      },
+    },
+  );
+
+  expect(mocks.resolveDynamicDocumentList).not.toHaveBeenCalled();
+  expect(mocks.searchContent).toHaveBeenCalledWith(
+    expect.objectContaining({
+      filters: ["blog"],
+      taxonomyGroups: [{ taxonomy: ["tax-b"], taxonomyMatch: "any" }],
+    }),
+  );
+  expect(mapped.serverState).toMatchObject({
+    selectedFilter: "blog",
+    selectedTaxonomyGroups: { "taxonomy:topic": "tax-b" },
+  });
+});
+
+it("passes a configured custom sort to the full resolver before pagination even without a query", async () => {
+  mocks.searchContent.mockResolvedValue({
+    query: "",
+    locale: "en-us",
+    page: 2,
+    pageSize: 2,
+    total: 4,
+    totalPages: 2,
+    sort: "custom:file-type:desc",
+    results: [
+      {
+        id: "third",
+        type: "resource",
+        title: "Third",
+        href: "/third",
+        fileType: "PDF",
+      },
+    ],
+  });
+
+  const mapped = await mapDocumentListBlock(
+    asBlock({
+      _key: "custom-sort",
+      _type: "documentListBlock",
+      sourceMode: "dynamic",
+      dynamicContentTypes: ["resource"],
+      enableSorting: true,
+      customSortOptions: [
+        { label: "File Type Z–A", field: "file-type", direction: "desc" },
+      ],
+      itemsPerPage: 2,
+      dynamicLimit: 24,
+    }),
+    {
+      siteId: "site-proti",
+      locale: "en-us",
+      searchParams: { sort: "custom:file-type:desc", page: "2" },
+    },
+  );
+
+  expect(mocks.resolveDynamicDocumentList).not.toHaveBeenCalled();
+  expect(mocks.searchContent).toHaveBeenCalledWith(
+    expect.objectContaining({
+      sort: "custom:file-type:desc",
+      query: "",
+      includeAllOnEmptyQuery: true,
+      page: 2,
+      pageSize: 2,
+      maxResults: 24,
+    }),
+  );
+  expect(mapped.props.documents.map((item) => item.id)).toEqual(["third"]);
+  expect(mapped.serverState).toMatchObject({
+    selectedSort: "custom:file-type:desc",
+    currentPage: 2,
+  });
+});

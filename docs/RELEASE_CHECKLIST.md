@@ -14,7 +14,7 @@
 
 ## 2. Verification
 
-Run from the repository root. Stop the development server before building if it shares the build output directory.
+This is the canonical release verification sequence. Run from the repository root; stop the development server before building if it shares the build output directory. `verify:all` includes quick (including both TypeScript checks), one fixture-enabled build, browser checks and Lighthouse. It is not a normal deployment build or a substitute for live CMS acceptance.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -28,7 +28,7 @@ PROTI_VISUAL_FIXTURES=0 pnpm --dir web build
 
 - [ ] Both audits report no known vulnerabilities; reassess any new findings rather than suppressing them.
 - [ ] Existing peer/deprecation warnings are documented in the release notes; investigate any new warnings or failures.
-- [ ] Full automated regression, lint/typecheck, visual, accessibility and performance checks pass.
+- [ ] Full automated regression (including all tooling unit tests), Web lint, Web/Studio typecheck, visual, accessibility and performance checks pass.
 - [ ] Studio and normal fixture-disabled Web builds pass.
 - [ ] CMS-backed smoke tests pass separately from fixture tests (run `pnpm --dir web test:e2e:smoke` using the repository's CMS smoke environment).
 

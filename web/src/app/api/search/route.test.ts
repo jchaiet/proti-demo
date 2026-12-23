@@ -135,6 +135,97 @@ describe("public search input limits", () => {
   });
 });
 
+describe("public Search parameter behavior", () => {
+  it("preserves defaults for missing parameters", async () => {
+    expect((await GET(request(""))).status).toBe(200);
+
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: "",
+        page: 1,
+        pageSize: 12,
+        types: ["page", "blog"],
+        taxonomy: [],
+        taxonomyMatch: "any",
+        sort: "relevance",
+      }),
+    );
+  });
+
+  it("trims queries and deduplicates repeated public filters", async () => {
+    const response = await GET(
+      request(
+        "q=%20nutrition%20&page=2&pageSize=20&type=blog,blog&pageSize=20&taxonomy=food,health&taxonomy=wellness,food&taxonomyMatch=all&sort=newest",
+      ),
+    );
+
+    expect(response.status).toBe(200);
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: "nutrition",
+        page: 2,
+        pageSize: 20,
+        types: ["blog"],
+        taxonomy: ["food", "health", "wellness"],
+        taxonomyMatch: "all",
+        sort: "newest",
+      }),
+    );
+  });
+
+  it("retains fallbacks and page-size limits for invalid values", async () => {
+    const response = await GET(
+      request("page=-3&pageSize=999&type=unknown&taxonomyMatch=nope&sort=nope"),
+    );
+
+    expect(response.status).toBe(200);
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        page: 1,
+        pageSize: 50,
+        types: ["page", "blog"],
+        taxonomyMatch: "any",
+        sort: "relevance",
+      }),
+    );
+  });
+
+  it.each([
+    "custom:date:asc",
+    "custom:date:desc",
+    "custom:title:asc",
+    "custom:title:desc",
+    "custom:content-type:asc",
+    "custom:content-type:desc",
+    "custom:file-type:asc",
+    "custom:file-type:desc",
+  ])(
+    "does not expose internal custom sorts through the public API (%s)",
+    async (sort) => {
+      const response = await GET(
+        request(`q=nutrition&sort=${encodeURIComponent(sort)}`),
+      );
+      expect(response.status).toBe(200);
+      expect(search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sort: "relevance",
+          perspective: "published",
+        }),
+      );
+    },
+  );
+
+  it("does not expose editorial-only types through the public API", async () => {
+    expect(
+      (await GET(request("type=blog,article,news,resource,blog"))).status,
+    ).toBe(200);
+
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({ types: ["blog"] }),
+    );
+  });
+});
+
 describe("public Search Host boundary", () => {
   it("cannot use a forwarded host to select a different Site", async () => {
     const req = new NextRequest("https://proti.test/api/search?q=health", {

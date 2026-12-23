@@ -607,3 +607,26 @@ it("writes independent Taxonomy filter groups to group-specific URL parameters",
     );
   });
 });
+
+it.each([
+  { sort: "custom:date:asc", expected: ["old", "new", "resource"] },
+  { sort: "custom:date:desc", expected: ["new", "old", "resource"] },
+  { sort: "custom:title:asc", expected: ["resource", "new", "old"] },
+  { sort: "custom:title:desc", expected: ["old", "new", "resource"] },
+  { sort: "custom:content-type:asc", expected: ["old", "new", "resource"] },
+  { sort: "custom:content-type:desc", expected: ["resource", "old", "new"] },
+  { sort: "custom:file-type:asc", expected: ["old", "new", "resource"] },
+  { sort: "custom:file-type:desc", expected: ["resource", "old", "new"] },
+])("preserves manual custom sorting for $sort", async ({ sort, expected }) => {
+  renderDocumentList({ enablePagination: false });
+
+  act(() => {
+    getProps().onSortChange?.(sort);
+  });
+
+  await waitFor(() => {
+    expect(getProps().documents.map((document) => document.id)).toEqual(
+      expected,
+    );
+  });
+});

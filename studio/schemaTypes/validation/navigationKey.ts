@@ -2,7 +2,8 @@ import type {ValidationContext} from 'sanity'
 
 import {cleanId, draftId} from '../utils/sanityIds'
 
-const API_VERSION = '2026-08-21'
+import {API_VERSION} from '../../lib/apiVersion'
+
 const NAVIGATION_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 const NAVIGATION_LABELS: Record<string, string> = {

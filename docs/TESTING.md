@@ -11,7 +11,7 @@ Proti tests three parts of the monorepo:
 | Location  | Commands                                                     | What they verify                                                                   |
 | --------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
 | Root      | `pnpm test:proti`, `pnpm proti:check`                        | Initialization, seeding, visual-baseline lifecycle, independent project acceptance |
-| `studio/` | `pnpm test`, `pnpm build`                                    | Sanity schema and Studio integration                                               |
+| `studio/` | `pnpm test`, `pnpm typecheck`, `pnpm build`                  | Sanity schema and Studio integration                                               |
 | `web/`    | `pnpm test:run`, `pnpm typecheck`, `pnpm lint`, `pnpm build` | Vitest, TypeScript, ESLint, Next production build                                  |
 | `web/`    | `pnpm test:e2e:smoke`                                        | Actual CMS-backed pages in Chromium and Firefox                                    |
 | `web/`    | `pnpm test:e2e:visual`                                       | Legacy `e2e/visual.spec.ts` screenshots (CMS-backed routes)                        |
@@ -27,7 +27,14 @@ compares visual screenshots while running accessibility and Grid layout checks.
 `pnpm verify:all` performs all three groups with only one fixture build.
 See [Developer Commands](DEVELOPER_COMMANDS.md) for prerequisites, dry runs,
 and the **never deploy a fixture-enabled build** warning. Existing CI jobs are
-unchanged.
+unchanged. For the complete release sequence (including dependency audits, normal production builds and live acceptance), use the [Release Checklist](RELEASE_CHECKLIST.md).
+
+### Focused coverage and discovery
+
+- `pnpm test:proti` and `pnpm --dir web test:performance:unit` discover every top-level `*.test.mjs` in their respective `scripts/` directories using Node 24. This includes the documentation audit, published/Search concurrency, asset, Search contract and comparison tests.
+- `pnpm --dir web test:run` remains the full Vitest run; focused aliases share selectors in `web/scripts/test-groups.mjs`. `test:security` combines API-boundary and abuse coverage in one Vitest run, and `test:cache` includes prepared Search regression.
+- `pnpm --dir web test:search` includes the prepared-cache, oversize, dataset and scale test files. Expensive scale measurements remain opt-in via the existing `PROTI_SEARCH_SCALE`, `PROTI_SEARCH_DATASET_SCALE` and `PROTI_SEARCH_PREPARED_SCALE` flags; their normal characterization tests still run.
+- `verify:quick` checks Web and Studio TypeScript; real browser, Lighthouse and live HTTP benchmarks remain separate.
 
 ## Combined security regression (v0.9.0)
 
@@ -158,7 +165,7 @@ Run `pnpm test:proti:abuse` for focused Forms, Polls, Search, CSP and request-bu
 
 ### Batch 3A published performance baseline
 
-Use [Performance baseline and architecture audit](PERFORMANCE_BASELINE.md) to capture real CMS-backed HTTP, Search and browser samples separately from fixture Lighthouse budgets. `pnpm --dir web test:performance:unit` also covers the read-only published-page sampler. No production runtime changes or new latency gates are introduced in this batch.
+Use [Performance baseline and architecture audit](PERFORMANCE_BASELINE.md) to capture real CMS-backed HTTP, Search and browser samples separately from fixture Lighthouse budgets. `pnpm --dir web test:performance:unit` covers all unit tests for the read-only HTTP, asset and Search benchmark tooling. No production runtime changes or new latency gates are introduced in this batch.
 
 ### Published Search dataset caching
 

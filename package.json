@@ -11,7 +11,7 @@
     "proti:visual:init": "node scripts/proti-visual-init.mjs",
     "proti:configure:production": "node scripts/proti-configure-production.mjs",
     "proti:seed": "node scripts/proti-seed.mjs",
-    "test:proti": "node --test scripts/proti-init.test.mjs scripts/proti-seed.test.mjs scripts/proti-check.test.mjs scripts/proti-visual-init.test.mjs scripts/proti-configure-production.test.mjs scripts/proti-acceptance.test.mjs scripts/proti-env-check.test.mjs scripts/proti-verify.test.mjs scripts/proti-dx-regression.test.mjs scripts/proti-block-contract-check.test.mjs scripts/proti-integration-readiness.test.mjs scripts/proti-test-webhook.test.mjs",
+    "test:proti": "node --test \"scripts/*.test.mjs\"",
     "test:proti:security": "node --test scripts/proti-env-check.test.mjs scripts/proti-integration-readiness.test.mjs scripts/proti-dx-regression.test.mjs scripts/proti-check.test.mjs scripts/proti-seed.test.mjs scripts/proti-test-webhook.test.mjs && pnpm --dir web test:security",
     "test:proti:dx": "node --test scripts/proti-dx-regression.test.mjs",
     "proti:check": "node scripts/proti-check.mjs",

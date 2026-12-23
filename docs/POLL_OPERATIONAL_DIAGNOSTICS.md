@@ -1,6 +1,6 @@
-# Poll operational diagnostics (Proti v0.6.0, Stage 2B)
+# Poll operational diagnostics
 
-The existing `GET /api/poll/vote` (status) and `POST /api/poll/vote` (vote) endpoints now emit fixed, structured server-side diagnostic events for rejected requests, missing configuration, unavailable published polls, Sanity reads and writes, and repeated votes. The API preserves JSON response shapes, signed cookie behavior and atomic Sanity increments. Batch 2C adds 408/409 responses and bounded recent receipt recovery.
+The existing `GET /api/poll/vote` (status) and `POST /api/poll/vote` (vote) endpoints emit fixed, structured server-side diagnostic events for rejected requests, missing configuration, unavailable published polls, Sanity reads and writes, and repeated votes. The API preserves JSON response shapes, signed cookie behavior and atomic Sanity increments. Batch 2C added 408/409 responses and bounded recent receipt recovery. The separate request-rate limiter can also reject requests with HTTP 429 before Poll-specific diagnostic handling; see [API rate limiting](RATE_LIMITING.md).
 
 ## Record format
 
@@ -15,7 +15,7 @@ Events are one-line JSON written to the server console:
 }
 ```
 
-The logger has **no free-text fields**. It never receives submitted vote identifiers, cookie values, IP addresses, origin URLs, Sanity document identifiers, API tokens, response bodies, or caught error objects. For this release, intentional repeat-vote attempts log an `info` event with only the fixed `duplicate_vote` code.
+The logger has **no free-text fields**. It never receives submitted vote identifiers, cookie values, IP addresses, origin URLs, Sanity document identifiers, API tokens, response bodies, or caught error objects. Intentional repeat-vote attempts log an `info` event with only the fixed `duplicate_vote` code.
 
 | Stage           | Relevant event codes                                                                                                                                                                        | Typical HTTP status               |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
@@ -45,22 +45,22 @@ The logger has **no free-text fields**. It never receives submitted vote identif
 
 See [Poll vote integrity](POLL_VOTE_INTEGRITY.md) for the bounded receipt window and cross-instance limitations.
 
-## What does not change
+## Behavioral guarantees and limits
 
 - GET is read-only and never changes totals.
 - POST checks origin, content type, body size, vote identifier, published Poll/Option, and signing/write-token settings before voting.
 - A repeat vote with a signed cookie does not increment totals; it returns the current count and `alreadyVoted: true`.
 - A successful new vote returns `alreadyVoted: false` and an HttpOnly signed cookie only after Sanity confirms a valid increment.
-- No Redis, Upstash, new dependencies, new environment variables, or rate-limit enforcement are introduced.
+- Diagnostics and bounded receipt recovery do not require Redis, Upstash, new dependencies or new environment variables. The separate in-process rate limiter is documented in [API rate limiting](RATE_LIMITING.md); neither mechanism guarantees exactly-once voting across cleared cookies, browsers or instances.
 
 ## Test commands
 
 ```bash
 pnpm --dir web exec vitest run src/app/api/poll/vote/route.test.ts
 pnpm --dir web test:run
-pnpm --dir web exec tsc --noEmit
+pnpm --dir web typecheck
 pnpm --dir web lint
 pnpm --dir web build
 ```
 
-Log volume should be monitored before retaining `duplicate_vote` events long-term; a separate telemetry or rate-limiting system is not part of this stage.
+Log volume should be monitored before retaining `duplicate_vote` events long-term; the fixed diagnostic events are not a separate telemetry or distributed rate-limiting system.

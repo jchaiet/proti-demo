@@ -12,7 +12,11 @@ import { resolveCardImageSrcSet } from "./card-image";
 import { mapResponsiveCardProps } from "@/cms/mappers/document-list-responsive-image";
 import { CARD_IMAGE_PRESET_SIZE } from "@/cms/resolvers/image-presets";
 
+import { prefixPublicPath } from "@/lib/routing/public-url";
+import { CONTENT_ROUTE_PREFIXES } from "@/lib/routing/route-shapes";
+
 import { sanityFetch } from "@/sanity/fetch";
+import { cleanId } from "@/sanity/ids";
 
 import { getDynamicDocumentListQuery } from "@/sanity/queries/documentList";
 
@@ -24,16 +28,6 @@ const SANITY_DOCUMENT_TYPES: Record<CmsDocumentListDynamicContentType, string> =
     news: "news",
     resource: "resource",
   };
-
-const CONTENT_ROUTE_PREFIXES: Record<
-  Exclude<CmsDocumentListDynamicContentType, "page">,
-  string
-> = {
-  article: "articles",
-  blog: "blog",
-  news: "news",
-  resource: "resources",
-};
 
 export interface ResolveDynamicDocumentListOptions {
   siteId: string;
@@ -58,10 +52,6 @@ export interface ResolveDynamicDocumentListOptions {
   visualEditing?: boolean;
 
   includeResponsiveImages?: boolean;
-}
-
-function cleanId(id?: string): string {
-  return id?.replace(/^drafts\./, "") ?? "";
 }
 
 /**
@@ -190,17 +180,16 @@ function applyLocalePrefix(path: string, localePrefix?: string): string {
   const normalizedPrefix = normalizeLocalePrefix(localePrefix);
 
   if (!normalizedPath) return "";
-  if (normalizedPath === "/") return normalizedPrefix || "/";
-  if (!normalizedPrefix) return normalizedPath;
 
   if (
-    normalizedPath === normalizedPrefix ||
-    normalizedPath.startsWith(`${normalizedPrefix}/`)
+    normalizedPrefix &&
+    (normalizedPath === normalizedPrefix ||
+      normalizedPath.startsWith(`${normalizedPrefix}/`))
   ) {
     return normalizedPath;
   }
 
-  return `${normalizedPrefix}${normalizedPath}`;
+  return prefixPublicPath(normalizedPath, normalizedPrefix);
 }
 
 function resolveDynamicHref(
