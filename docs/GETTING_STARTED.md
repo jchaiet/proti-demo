@@ -52,7 +52,7 @@ pnpm proti:init --new-project
 
 Run initialization **before other edits**. It requires a clean clone with the expected starter remote and the exact typed confirmation `RESET GIT HISTORY`. It backs up the original `.git` beside the clone and creates a new independent repository history without a remote. Set your own project remote afterward. Never use this command to reset the maintained `proti-demo` repository.
 
-The initializer collects project identity, Sanity project/dataset, Studio/Web URLs, Site domains/canonical domain, and locale configuration. It writes `proti.config.json`, Web/Studio local environment files, mode-specific Studio Presentation URLs, and project-specific package names. It also removes inherited demo visual screenshots on first initialization. For an _already initialized independent site_, running `pnpm proti:init` again updates only managed environment keys: custom Form/Poll integration variables and comments remain intact. Never rerun with `--new-project` on an initialized site.
+The initializer collects project identity, Sanity project/dataset, Studio/Web URLs, Site domains/canonical domain, and locale configuration. It writes `proti.config.json`, a root CLI `.env.local`, Web/Studio local environment files, mode-specific Studio Presentation URLs, and project-specific package names. It also removes inherited demo visual screenshots on first initialization. For an _already initialized independent site_, running `pnpm proti:init` again updates only managed environment keys: custom Form/Poll integration variables and comments remain intact. Never rerun with `--new-project` on an initialized site.
 
 ### 2. Install and add secrets
 
@@ -60,17 +60,19 @@ The initializer collects project identity, Sanity project/dataset, Studio/Web UR
 pnpm install --frozen-lockfile
 ```
 
-Set the **server-side** values needed by your chosen features in `web/.env.local` (never commit credentials). **Seeding requires a Sanity write token with document-creation permission**; other secrets depend on which features you enable:
+In [Sanity Manage](https://www.sanity.io/manage), open your project's **API → Tokens** and create project tokens with the following roles:
 
-```dotenv
-SANITY_API_READ_TOKEN=   # Draft Mode / preview reads
-SANITY_API_WRITE_TOKEN=  # Polls; legacy seed fallback
-SANITY_REVALIDATE_SECRET= # Signed publish webhook
-```
+| Variable                 | Permission          | Local file        |
+| ------------------------ | ------------------- | ----------------- |
+| `SANITY_API_SEED_TOKEN`  | Editor              | Root `.env.local` |
+| `SANITY_API_READ_TOKEN`  | Viewer              | `web/.env.local`  |
+| `SANITY_API_WRITE_TOKEN` | Editor (Polls only) | `web/.env.local`  |
+
+Fill the generated entries in the indicated files. The root seed token is CLI-only; the read token is for Draft Mode, and the optional write token is for Polls. The separate `SANITY_REVALIDATE_SECRET` entry in `web/.env.local` is a webhook signing secret, not an API token.
 
 Web also needs `NEXT_SANITY_PROJECT_ID`, `NEXT_SANITY_DATASET`, and `NEXT_SANITY_STUDIO_URL`, which the initializer configures. Studio uses `SANITY_STUDIO_PROJECT_ID`, `SANITY_STUDIO_DATASET`, and optional title/App ID from `studio/.env.local`. Studio Presentation uses the **tracked non-secret** `studio/.env.development` and `studio/.env.production` files; do not move its preview URL into `.env.local`.
 
-Prefer a distinct, CLI-only `SANITY_API_SEED_TOKEN` when provisioning; see [Sanity token permissions](SANITY_TOKEN_PERMISSIONS.md). Do not put it in Web or Studio deployment settings.
+Use the dedicated seed token when provisioning; existing Editor-capable write tokens remain a legacy fallback. See [Sanity token permissions](SANITY_TOKEN_PERMISSIONS.md). Never commit tokens or put the seed token in Web/Studio local files or deployment settings. You may revoke the seed token after setup.
 
 For exact variable names, precedence, and troubleshooting see [Configuration](CONFIGURATION.md) and [Environment Preflight](ENVIRONMENT_PREFLIGHT.md).
 

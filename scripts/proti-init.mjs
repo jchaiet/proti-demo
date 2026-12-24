@@ -16,6 +16,7 @@ if (
 }
 const NEW_PROJECT = FLAGS.includes(NEW_PROJECT_FLAG);
 const CONFIG_PATH = path.join(ROOT, "proti.config.json");
+const SEED_ENV_PATH = path.join(ROOT, ".env.local");
 const WEB_ENV_PATH = path.join(ROOT, "web", ".env.local");
 const STUDIO_ENV_PATH = path.join(ROOT, "studio", ".env.local");
 const STUDIO_DEV_ENV_PATH = path.join(ROOT, "studio", ".env.development");
@@ -82,13 +83,6 @@ function normalizeWebUrl(value, { production = false } = {}) {
   }
 
   return url.origin;
-}
-
-function suggestedProductionUrl(domain) {
-  if (!domain || ["localhost", "127.0.0.1", "example.com"].includes(domain)) {
-    return "";
-  }
-  return `https://${domain}`;
 }
 
 // Modify only the managed URL; leave unrelated mode-specific environment
@@ -520,6 +514,7 @@ async function clearInheritedVisualBaselines() {
 }
 
 const existingConfig = (await readJson(CONFIG_PATH, {})) ?? {};
+const existingSeedEnv = await readEnv(SEED_ENV_PATH);
 const existingWebEnv = await readEnv(WEB_ENV_PATH);
 const existingStudioEnv = await readEnv(STUDIO_ENV_PATH);
 const existingDevEnv = await readEnv(STUDIO_DEV_ENV_PATH);
@@ -536,6 +531,11 @@ try {
   // Preflight MUST run before editing files, so an accidental init in the
   // source repository leaves both the working tree and Git history untouched.
   const gitPlan = await inspectProjectGit();
+  if (tryGit(["ls-files", "--", ".env.local"])) {
+    throw new Error(
+      "The root .env.local is tracked by Git. Untrack it before configuring the CLI seed credential.",
+    );
+  }
   if (gitPlan.mode === "detach-starter") {
     await confirmHistoryReset(rl, scriptedAnswers, scriptedState);
   }
@@ -667,15 +667,20 @@ try {
     );
   }
 
+  const productionPreviewDefault = firstInitialization
+    ? ""
+    : existingConfig.sanity?.productionPreviewUrl ||
+      existingProdEnv.SANITY_STUDIO_PREVIEW_URL ||
+      "";
   const productionPreviewUrl = normalizeWebUrl(
     await prompt(
       rl,
       scriptedAnswers,
       scriptedState,
-      "Production Web URL for Sanity Presentation (optional)",
-      existingConfig.sanity?.productionPreviewUrl ||
-        existingProdEnv.SANITY_STUDIO_PREVIEW_URL ||
-        suggestedProductionUrl(canonicalDomain),
+      productionPreviewDefault
+        ? "Production Web URL for Sanity Presentation (optional; Enter to keep)"
+        : "Production Web URL for Sanity Presentation (optional; e.g. https://www.example.com; Enter to skip)",
+      productionPreviewDefault,
     ),
     { production: true },
   );
@@ -742,7 +747,7 @@ try {
       SANITY_API_WRITE_TOKEN: existingWebEnv.SANITY_API_WRITE_TOKEN || "",
       SANITY_REVALIDATE_SECRET: existingWebEnv.SANITY_REVALIDATE_SECRET || "",
     },
-    "Proti Web local environment",
+    "Proti Web local environment (seed token belongs in root .env.local)",
   );
   await updateManagedEnv(
     STUDIO_ENV_PATH,
@@ -778,9 +783,26 @@ try {
   );
 
   const freshRepository = await setupProjectGit(gitPlan);
+
+  // Check after Git setup, since detaching a clone discards local Git excludes.
+  // Protect the CLI-only secret even in a project without dotenv ignore rules.
+  if (tryGit(["check-ignore", "--", ".env.local"]) === null) {
+    await fs.appendFile(path.join(ROOT, ".gitignore"), "\n/.env.local\n");
+    if (tryGit(["check-ignore", "--", ".env.local"]) === null) {
+      throw new Error(
+        "Ensure the root .env.local is Git-ignored before adding a seed token.",
+      );
+    }
+  }
+  await updateManagedEnv(
+    SEED_ENV_PATH,
+    { SANITY_API_SEED_TOKEN: existingSeedEnv.SANITY_API_SEED_TOKEN || "" },
+    "Proti CLI seed credential (Editor; local only, never deploy)",
+  );
   if (freshRepository) await clearInheritedVisualBaselines();
 
   console.log("\n✓ Wrote proti.config.json");
+  console.log("✓ Wrote root .env.local (CLI seed token only)");
   console.log("✓ Wrote web/.env.local");
   console.log("✓ Wrote studio/.env.local");
   console.log("✓ Wrote studio/.env.development and studio/.env.production");
@@ -792,9 +814,14 @@ try {
   console.log("✓ Updated package names where package.json files exist");
   console.log("\nNext:");
   console.log("  1. Install dependencies: pnpm install --frozen-lockfile");
+  console.log("  2. Create Sanity API tokens (Manage > API > Tokens):");
   console.log(
-    "  2. Supply a CLI-only SANITY_API_SEED_TOKEN for seeding (see docs/SANITY_TOKEN_PERMISSIONS.md).",
+    "     Root .env.local: SANITY_API_SEED_TOKEN (Editor; local only).",
   );
+  console.log(
+    "     web/.env.local: SANITY_API_READ_TOKEN (Viewer) and SANITY_API_WRITE_TOKEN (Editor; Polls only).",
+  );
+  console.log("     See docs/SANITY_TOKEN_PERMISSIONS.md for details.");
   console.log("  3. Check configuration: pnpm proti:env:check");
   console.log(
     "  4. Seed a homepage and navigation: pnpm proti:seed --starter-content",

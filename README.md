@@ -51,17 +51,25 @@ After initialization, set a new Git remote for the independent implementation an
 ## Initialize and run a new implementation
 
 1. Create your own Sanity project and dataset. Run `pnpm proti:init --new-project` as above and supply the project ID, URLs, Site information, locales, and production hostname. First-time initialization automatically includes **`localhost`** in Site domains for development and CI. The canonical domain should be your production hostname when known.
-2. Install dependencies and add server-only values to the generated `web/.env.local`:
+2. Install dependencies and create project API tokens in Sanity Manage → API → Tokens. Use the Editor role for the seed token (root `.env.local`) and optional Poll write token, and Viewer for the preview read token (both in `web/.env.local`):
 
    ```bash
    pnpm install --frozen-lockfile
    ```
 
    ```dotenv
+   # .env.local (repository root; CLI only)
+   SANITY_API_SEED_TOKEN=
+   ```
+
+   ```dotenv
+   # web/.env.local
    SANITY_API_READ_TOKEN=
    SANITY_API_WRITE_TOKEN=
    SANITY_REVALIDATE_SECRET=
    ```
+
+   Never deploy the seed token or commit credentials. See [Sanity token permissions](docs/SANITY_TOKEN_PERMISSIONS.md) for setup and required roles.
 
 3. Seed only a Site, or seed a Site with the minimal published homepage/navigation structure:
 

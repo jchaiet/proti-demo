@@ -9,9 +9,25 @@ Proti supports public Content Lake datasets for published website content. Do no
 | None                     | Published website, Search, revalidation dependency queries                     | Anonymous published reads                                                          | No token                                                                           |
 | `SANITY_API_READ_TOKEN`  | Draft Mode, draft/raw fetch, Sanity Live, optional connectivity authentication | Dedicated Viewer (read-only)                                                       | Web server environment; intentionally passed to Draft Mode browsers by Sanity Live |
 | `SANITY_API_WRITE_TOKEN` | Poll GET and POST; legacy seed fallback                                        | Dedicated Editor on standard plans, or narrower Poll role where available          | Web server only when Polls are enabled; legacy local seed fallback                 |
-| `SANITY_API_SEED_TOKEN`  | `proti:seed` only                                                              | Distinct Editor-capable provisioning credential; read, create and required updates | Command process environment only; never deployed                                   |
+| `SANITY_API_SEED_TOKEN`  | `proti:seed` only                                                              | Distinct Editor-capable provisioning credential; read, create and required updates | Root `.env.local` or command environment; never deployed                           |
 
 Sanity's built-in Viewer and Editor robot tokens are available on all plans. Document-scoped custom roles are Enterprise features. See the [Sanity roles documentation](https://www.sanity.io/docs/content-lake/roles-concepts), [token documentation](https://www.sanity.io/docs/content-lake/http-auth), and [Next.js client guidance](https://www.sanity.io/docs/nextjs/configure-sanity-client-nextjs).
+
+## Create and configure the tokens
+
+1. Open [Sanity Manage](https://www.sanity.io/manage), select the **new project's** settings, then open **API → Tokens**.
+2. Add a project API token for each feature you intend to use. Assign the permission shown below; the names are suggested labels, not built-in token types.
+3. Copy each token when it is created, and paste it into its corresponding local environment entry. Sanity only displays the token value once.
+
+| Suggested name | Sanity permission | Variable                 | Local file        | When needed                             |
+| -------------- | ----------------- | ------------------------ | ----------------- | --------------------------------------- |
+| Proti Preview  | Viewer            | `SANITY_API_READ_TOKEN`  | `web/.env.local`  | Draft Mode / Visual Editing (read-only) |
+| Proti Polls    | Editor            | `SANITY_API_WRITE_TOKEN` | `web/.env.local`  | Poll voting (optional)                  |
+| Proti Seed     | Editor            | `SANITY_API_SEED_TOKEN`  | Root `.env.local` | Initial Site / starter content creation |
+
+Use the seed token only for provisioning. The initializer generates the root file with a blank entry and ensures it is Git-ignored. Do not add the seed token to `web/.env.local`, Studio, Vercel or CI build environments. Never commit tokens. Once content is seeded, you can revoke the seed token and clear the local entry. You do not need a Poll token if Polls are disabled. An existing Editor-capable write token remains a supported fallback for local seeding, but independent credentials are preferred.
+
+See [Sanity's token creation instructions](https://www.sanity.io/docs/content-lake/http-auth).
 
 ## Preview credential
 
@@ -29,11 +45,18 @@ If Polls are not enabled, omit the deployed write token. A rendered Poll without
 
 `proti:seed` selects the first nonblank, trimmed credential in this order:
 
-1. `SANITY_API_SEED_TOKEN` from the command environment only.
-2. `SANITY_API_WRITE_TOKEN` from the command environment (legacy).
-3. `SANITY_API_WRITE_TOKEN` from `web/.env.local` (legacy).
+1. `SANITY_API_SEED_TOKEN` from the command environment.
+2. `SANITY_API_SEED_TOKEN` from root `.env.local`.
+3. `SANITY_API_WRITE_TOKEN` from the command environment (legacy).
+4. `SANITY_API_WRITE_TOKEN` from `web/.env.local` (legacy).
 
-The legacy path emits a migration warning; a rejected dedicated credential is not retried with another token. The read token is never used for provisioning. The seed token is not loaded from `web/.env.local`, included in the initializer, or needed in Vercel/Studio. Retain it in an appropriate secret store and inject only into the provisioning command. For an interactive Bash shell from the root (input is not echoed or put in command history):
+For normal local setup, add the Editor token to the generated **root** `.env.local` (not the Web or Studio file):
+
+```dotenv
+SANITY_API_SEED_TOKEN=
+```
+
+Then run `pnpm proti:seed` or `pnpm proti:seed --starter-content` from the repository root. The legacy path emits a migration warning; a rejected dedicated credential is not retried with another token. The read token is never used for provisioning. The seed token is never loaded from Web or Studio dotenv. If you prefer not to store it on disk, use the following Bash subshell instead (input is not echoed or put in command history):
 
 ```bash
 (
