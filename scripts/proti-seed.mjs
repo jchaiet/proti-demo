@@ -76,11 +76,9 @@ async function readRequiredJson(filePath) {
   }
 }
 
-async function readLocalWebEnv() {
+async function readLocalEnv(relativePath) {
   try {
-    return parseEnv(
-      await fs.readFile(path.join(ROOT, "web", ".env.local"), "utf8"),
-    );
+    return parseEnv(await fs.readFile(path.join(ROOT, relativePath), "utf8"));
   } catch {
     return {};
   }
@@ -97,7 +95,7 @@ function responseError(response) {
     return new Error(
       [
         "The provisioning credential does not have permission to create documents or perform required seed updates.",
-        'Use an Editor-capable token for this Sanity project via SANITY_API_SEED_TOKEN in the command environment, and run "pnpm proti:seed" again.',
+        'Use an Editor-capable token for this Sanity project via SANITY_API_SEED_TOKEN in root .env.local or the command environment, and run "pnpm proti:seed" again.',
       ].join(" "),
     );
   }
@@ -515,13 +513,17 @@ async function seedStarterContent({
 
 const options = parseArguments(process.argv.slice(2));
 const config = await readRequiredJson(path.join(ROOT, "proti.config.json"));
-const localEnv = await readLocalWebEnv();
+const localEnv = await readLocalEnv("web/.env.local");
+const cliEnv = await readLocalEnv(".env.local");
 
 /*
- * Prefer the CLI-only provisioning credential. Never load it from Web dotenv.
- * Keep the existing write-token path for backward-compatible local seeding.
+ * Prefer the CLI-only provisioning credential from the command environment
+ * or root dotenv. Never load it from Web or Studio dotenv.
+ * Retain the legacy write-token fallback for existing projects.
  */
-const seedToken = process.env.SANITY_API_SEED_TOKEN?.trim();
+const seedToken =
+  process.env.SANITY_API_SEED_TOKEN?.trim() ||
+  cliEnv.SANITY_API_SEED_TOKEN?.trim();
 const token =
   seedToken ||
   process.env.SANITY_API_WRITE_TOKEN?.trim() ||
@@ -531,7 +533,7 @@ if (!token) {
   throw new Error(
     [
       "SANITY_API_SEED_TOKEN (preferred) or SANITY_API_WRITE_TOKEN (legacy) is required.",
-      "Provide an Editor-capable provisioning token to this command's environment.",
+      "Set an Editor-capable SANITY_API_SEED_TOKEN in root .env.local or the command environment.",
     ].join(" "),
   );
 }

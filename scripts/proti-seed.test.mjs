@@ -739,7 +739,7 @@ test("seed rejects unknown flags", async () => {
   }
 });
 
-test("dedicated CLI seed token takes priority for reads and writes; legacy fallback remains", async () => {
+test("CLI environment and root seed tokens take priority for reads and writes; legacy fallback remains", async () => {
   const repo = await createTempRepo();
   const sanity = await startMockSanity(async (request, response) => {
     json(
@@ -756,15 +756,31 @@ test("dedicated CLI seed token takes priority for reads and writes; legacy fallb
       path.join(repo, "web", ".env.local"),
       "SANITY_API_WRITE_TOKEN=proti-fixture-local-poll-token\nSANITY_API_SEED_TOKEN=ignored-dotenv-seed\n",
     );
-    for (const [shellToken, seedToken, expected] of [
+    for (const [shellToken, seedToken, rootToken, expected] of [
       [
         "proti-fixture-shell-poll-token",
         "  proti-fixture-dedicated-seed-token  ",
+        "proti-fixture-root-seed-token",
         "proti-fixture-dedicated-seed-token",
       ],
-      ["proti-fixture-shell-poll-token", "", "proti-fixture-shell-poll-token"],
-      ["", "", "proti-fixture-local-poll-token"],
+      [
+        "proti-fixture-shell-poll-token",
+        "",
+        "proti-fixture-root-seed-token",
+        "proti-fixture-root-seed-token",
+      ],
+      [
+        "proti-fixture-shell-poll-token",
+        "",
+        "",
+        "proti-fixture-shell-poll-token",
+      ],
+      ["", "", "", "proti-fixture-local-poll-token"],
     ]) {
+      await fs.writeFile(
+        path.join(repo, ".env.local"),
+        `SANITY_API_SEED_TOKEN=${rootToken}\n`,
+      );
       const start = sanity.requests.length;
       const result = await runSeed(repo, sanity.baseUrl, [], shellToken, {
         SANITY_API_SEED_TOKEN: seedToken,
@@ -777,10 +793,13 @@ test("dedicated CLI seed token takes priority for reads and writes; legacy fallb
       for (const request of requests) {
         assert.equal(request.headers.authorization, `Bearer ${expected}`);
       }
-      assert.equal(result.stderr.includes("legacy seeding"), !seedToken);
+      assert.equal(
+        result.stderr.includes("legacy seeding"),
+        !seedToken && !rootToken,
+      );
       assert.doesNotMatch(
         result.stdout + result.stderr,
-        /proti-fixture-dedicated-seed-token|proti-fixture-shell-poll-token|proti-fixture-local-poll-token|ignored-dotenv-seed|proti-fixture-viewer-token/,
+        /proti-fixture-dedicated-seed-token|proti-fixture-root-seed-token|proti-fixture-shell-poll-token|proti-fixture-local-poll-token|ignored-dotenv-seed|proti-fixture-viewer-token/,
       );
     }
   } finally {
@@ -789,7 +808,7 @@ test("dedicated CLI seed token takes priority for reads and writes; legacy fallb
   }
 });
 
-test("seeding ignores Viewer credentials and a seed token stored in Web dotenv", async () => {
+test("seeding ignores Viewer credentials and seed tokens stored in Web or Studio dotenv", async () => {
   const repo = await createTempRepo();
   const sanity = await startMockSanity(async (_request, response) =>
     json(response, 500, {}),
@@ -799,6 +818,10 @@ test("seeding ignores Viewer credentials and a seed token stored in Web dotenv",
     await fs.writeFile(
       path.join(repo, "web", ".env.local"),
       "SANITY_API_SEED_TOKEN=proti-fixture-dotenv-seed-token\nSANITY_API_READ_TOKEN=proti-fixture-local-viewer-token\n",
+    );
+    await fs.writeFile(
+      path.join(repo, "studio", ".env.local"),
+      "SANITY_API_SEED_TOKEN=proti-fixture-studio-seed-token\n",
     );
     const result = await runSeed(repo, sanity.baseUrl, [], "", {
       SANITY_API_READ_TOKEN: "proti-fixture-shell-viewer-token",

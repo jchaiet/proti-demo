@@ -59,6 +59,16 @@ test("fresh clone uses generic defaults and language-region locales", async () =
     assert.match(result.stdout, /pnpm proti:seed --starter-content/);
 
     assert.match(result.stdout, /pnpm proti:check/);
+    assert.match(result.stdout, /SANITY_API_SEED_TOKEN \(Editor; local only\)/);
+    assert.match(
+      await fs.readFile(path.join(repo, ".env.local"), "utf8"),
+      /^SANITY_API_SEED_TOKEN=$/m,
+    );
+    assert.doesNotMatch(
+      await fs.readFile(path.join(repo, "web", ".env.local"), "utf8"),
+      /^SANITY_API_SEED_TOKEN=/m,
+    );
+    assert.equal(gitIn(repo, "check-ignore", "--", ".env.local"), ".env.local");
 
     const config = JSON.parse(
       await fs.readFile(path.join(repo, "proti.config.json"), "utf8"),
@@ -162,6 +172,28 @@ test("initializer normalizes project names, domains, and locale input", async ()
       config.site.locales.map(({ code }) => code),
       ["en-us", "es-us"],
     );
+
+    const rerun = await runNode({
+      cwd: repo,
+      script: "scripts/proti-init.mjs",
+      input: scriptedInput(new Array(13).fill("")),
+    });
+    assert.equal(rerun.code, 0, rerun.stderr);
+    assert.match(
+      rerun.stdout,
+      /Production Web URL for Sanity Presentation \(optional; Enter to keep\) \[https:\/\/www\.example\.com\]:/,
+    );
+    const rerunConfig = JSON.parse(
+      await fs.readFile(path.join(repo, "proti.config.json"), "utf8"),
+    );
+    assert.equal(
+      rerunConfig.sanity.productionPreviewUrl,
+      "https://www.example.com",
+    );
+    assert.match(
+      await fs.readFile(path.join(repo, "studio", ".env.production"), "utf8"),
+      /^SANITY_STUDIO_PREVIEW_URL=https:\/\/www\.example\.com$/m,
+    );
   } finally {
     await removeTempRepo(repo);
   }
@@ -199,6 +231,22 @@ test("first init includes localhost when only a production domain is supplied", 
       "localhost",
     ]);
     assert.equal(config.site.canonicalDomain, "new-site.example.com");
+    assert.equal(config.sanity.productionPreviewUrl, "");
+    assert.match(
+      await fs.readFile(path.join(repo, "studio", ".env.production"), "utf8"),
+      /^SANITY_STUDIO_PREVIEW_URL=$/m,
+    );
+
+    const rerun = await runNode({
+      cwd: repo,
+      script: "scripts/proti-init.mjs",
+      input: scriptedInput(new Array(13).fill("")),
+    });
+    assert.equal(rerun.code, 0, rerun.stderr);
+    const rerunConfig = JSON.parse(
+      await fs.readFile(path.join(repo, "proti.config.json"), "utf8"),
+    );
+    assert.equal(rerunConfig.sanity.productionPreviewUrl, "");
   } finally {
     await removeTempRepo(repo);
   }
@@ -390,6 +438,9 @@ test("rerunning the initializer reuses local values and preserves secrets", asyn
       );
 
     await fs.writeFile(webEnvPath, env);
+    const seedEnvPath = path.join(repo, ".env.local");
+    const seedEnv = "# Keep this comment\nSANITY_API_SEED_TOKEN=seed-token\n";
+    await fs.writeFile(seedEnvPath, seedEnv);
 
     const second = await runNode({
       cwd: repo,
@@ -426,6 +477,9 @@ test("rerunning the initializer reuses local values and preserves secrets", asyn
     assert.match(rewrittenEnv, /SANITY_API_WRITE_TOKEN=write-token/);
 
     assert.match(rewrittenEnv, /SANITY_REVALIDATE_SECRET=revalidate-secret/);
+    assert.doesNotMatch(rewrittenEnv, /SANITY_API_SEED_TOKEN=/);
+    assert.equal(await fs.readFile(seedEnvPath, "utf8"), seedEnv);
+    assert.doesNotMatch(second.stdout + second.stderr, /seed-token/);
   } finally {
     await removeTempRepo(repo);
   }
@@ -801,6 +855,87 @@ test("explicit --new-project detaches a clean starter clone and clears inherited
     assert.notEqual(gitIn(repo, "rev-parse", "--git-dir"), "");
     await assert.rejects(fs.access(screenshot), { code: "ENOENT" });
     assert.ok(commit);
+  } finally {
+    await removeTempRepo(repo);
+  }
+});
+
+test("new project does not inherit the starter production Presentation URL", async () => {
+  const { repo } = await createStarterCloneFixture();
+  try {
+    const configPath = path.join(repo, "proti.config.json");
+    const prodEnvPath = path.join(repo, "studio", ".env.production");
+    const inheritedUrl = "https://proti-demo-web.vercel.app";
+    await fs.writeFile(
+      configPath,
+      JSON.stringify({ sanity: { productionPreviewUrl: inheritedUrl } }),
+    );
+    await fs.writeFile(
+      prodEnvPath,
+      `# Production Presentation URL\nSANITY_STUDIO_PREVIEW_URL=${inheritedUrl}\n`,
+    );
+    gitIn(repo, "add", "-f", "proti.config.json", "studio/.env.production");
+    gitIn(
+      repo,
+      "-c",
+      "user.name=Proti Test",
+      "-c",
+      "user.email=proti@example.invalid",
+      "commit",
+      "--quiet",
+      "-m",
+      "Starter production configuration",
+    );
+
+    const answers = [...initialAnswers];
+    answers[8] = "pilot.example.com";
+    answers[9] = "pilot.example.com";
+    const result = await runNode({
+      cwd: repo,
+      script: "scripts/proti-init.mjs",
+      args: ["--new-project"],
+      input: scriptedInput(["RESET GIT HISTORY", ...answers]),
+    });
+
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(
+      result.stdout,
+      /Production Web URL for Sanity Presentation \(optional; e\.g\. https:\/\/www\.example\.com; Enter to skip\):/,
+    );
+    const config = JSON.parse(await fs.readFile(configPath, "utf8"));
+    assert.equal(config.sanity.productionPreviewUrl, "");
+    assert.equal(config.site.canonicalDomain, "pilot.example.com");
+    assert.match(
+      await fs.readFile(prodEnvPath, "utf8"),
+      /^SANITY_STUDIO_PREVIEW_URL=$/m,
+    );
+    assert.match(result.stdout, /pnpm proti:configure:production/);
+  } finally {
+    await removeTempRepo(repo);
+  }
+});
+
+test("initializer refuses a tracked root dotenv before writing secrets or configuration", async () => {
+  const repo = await createTempRepo();
+  try {
+    await copyScript(INIT_SCRIPT, repo, "proti-init.mjs");
+    gitIn(repo, "init", "--quiet", "--initial-branch=main");
+    const seedEnvPath = path.join(repo, ".env.local");
+    const original = "UNRELATED_SETTING=example\n";
+    await fs.writeFile(seedEnvPath, original);
+    gitIn(repo, "add", "-f", ".env.local");
+
+    const result = await runNode({
+      cwd: repo,
+      script: "scripts/proti-init.mjs",
+      input: scriptedInput(initialAnswers),
+    });
+    assert.notEqual(result.code, 0);
+    assert.match(result.stderr, /root \.env\.local is tracked by Git/);
+    assert.equal(await fs.readFile(seedEnvPath, "utf8"), original);
+    await assert.rejects(fs.access(path.join(repo, "proti.config.json")), {
+      code: "ENOENT",
+    });
   } finally {
     await removeTempRepo(repo);
   }

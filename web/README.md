@@ -69,7 +69,7 @@ Sanity read credential for Draft Mode and draft/raw perspective reads. The curre
 
 ### `SANITY_API_WRITE_TOKEN`
 
-Server-side Sanity write token for Poll status and voting. The seed CLI also accepts it for legacy compatibility; prefer a distinct CLI-only `SANITY_API_SEED_TOKEN` for seeding. See [Sanity token permissions](../docs/SANITY_TOKEN_PERMISSIONS.md).
+Server-side Sanity write token for Poll status and voting. The seed CLI also accepts it for legacy compatibility; prefer a distinct CLI-only `SANITY_API_SEED_TOKEN` in the repository-root `.env.local` (not this Web file) for seeding. See [Sanity token permissions](../docs/SANITY_TOKEN_PERMISSIONS.md).
 
 Do not expose this value to the browser.
 

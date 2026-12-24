@@ -39,15 +39,18 @@ The initializer prompts for:
 - Sanity project ID
 - Sanity dataset
 - Studio URL used by the Web app
-- Web URL used by Sanity Presentation
+- development Web URL used by Sanity Presentation
 - initial Site name
 - initial Site key
 - Site domains
 - canonical domain
+- production Web URL used by Sanity Presentation (optional)
 - default locale
 - supported locales
 
 Site domains are hostname-only (for example `example.com` or `localhost`). The canonical domain must be one of those configured Site domains and is the hostname Proti uses for canonical URLs, hreflang, sitemap URLs, robots.txt, and structured data.
+
+The production Presentation URL has no default on first initialization. Press Enter to leave it blank; the example URL is only a hint. After deploying the Web app, set its real HTTPS origin with `pnpm proti:configure:production`. Rerunning initialization in an already initialized project preserves its configured production Presentation URL when you press Enter.
 
 Proti locale codes use lowercase language-region format:
 
@@ -62,7 +65,8 @@ The initializer writes:
 
 ```text
 proti.config.json
-web/.env.local
+.env.local                 # CLI seed token
+web/.env.local             # Web runtime credentials
 studio/.env.local
 studio/.env.development
 studio/.env.production
@@ -82,17 +86,31 @@ From the initialized repository root:
 pnpm install --frozen-lockfile
 ```
 
-The initializer does not ask for secrets interactively. Add the required values to `web/.env.local`:
+The initializer does not ask for secrets interactively. In [Sanity Manage](https://www.sanity.io/manage), select your project, open **API → Tokens**, then create the credentials needed for your features:
 
-```text
+| Suggested token name | Permission | Variable                 | File              |
+| -------------------- | ---------- | ------------------------ | ----------------- |
+| Proti Seed           | Editor     | `SANITY_API_SEED_TOKEN`  | Root `.env.local` |
+| Proti Preview        | Viewer     | `SANITY_API_READ_TOKEN`  | `web/.env.local`  |
+| Proti Polls          | Editor     | `SANITY_API_WRITE_TOKEN` | `web/.env.local`  |
+
+The seed token is used to provision the Site and starter content. Paste it into the generated repository-root file:
+
+```dotenv
+# .env.local (repository root)
+SANITY_API_SEED_TOKEN=
+```
+
+Configure the Web credentials separately:
+
+```dotenv
+# web/.env.local
 SANITY_API_READ_TOKEN=
 SANITY_API_WRITE_TOKEN=
 SANITY_REVALIDATE_SECRET=
 ```
 
-`SANITY_API_READ_TOKEN` is used by Draft Mode / Visual Editing.
-
-Prefer a distinct `SANITY_API_SEED_TOKEN` supplied only to the seed command environment. It must permit reads, creates and required updates in the configured dataset. `SANITY_API_WRITE_TOKEN` remains a legacy fallback; keep the deployed Poll credential separate. See [Sanity token permissions](SANITY_TOKEN_PERMISSIONS.md) for a safe interactive invocation.
+The read token enables Draft Mode / Visual Editing. The write token is only needed for Polls at runtime; it also remains a legacy seeding fallback. The revalidation secret is a shared webhook secret, not a Sanity API token. Never deploy the seed token or commit any credentials. After seeding, you may revoke the seed token and clear its entry. See [Sanity token permissions](SANITY_TOKEN_PERMISSIONS.md) for role details and token precedence.
 
 Before seeding, validate the generated local configuration without a network request:
 
@@ -290,4 +308,4 @@ The initializer does not:
 
 ### Configuration templates and security preflight
 
-The initializer manages core settings; use `web/.env.example` and `studio/.env.example` as references for optional features without replacing existing local files. Prefer a CLI-only `SANITY_API_SEED_TOKEN` for provisioning. Run `pnpm proti:env:check` before building, and `pnpm proti:check` after seeding. See [Environment preflight](ENVIRONMENT_PREFLIGHT.md).
+The initializer manages core settings; use `web/.env.example` and `studio/.env.example` as references for optional features without replacing existing local files. Use `SANITY_API_SEED_TOKEN` in the root `.env.local` for CLI provisioning. Run `pnpm proti:env:check` before building, and `pnpm proti:check` after seeding. See [Environment preflight](ENVIRONMENT_PREFLIGHT.md).

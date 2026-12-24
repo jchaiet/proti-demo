@@ -130,7 +130,12 @@ async function startMockSanity() {
       let input = "";
       for await (const chunk of request) input += chunk;
       const body = JSON.parse(input || "{}");
-      requests.push({ method: request.method, url: request.url, body });
+      requests.push({
+        method: request.method,
+        url: request.url,
+        authorization: request.headers.authorization,
+        body,
+      });
 
       if (request.url.includes("/data/mutate/")) {
         for (const mutation of body.mutations ?? []) {
@@ -395,11 +400,25 @@ test(
           ),
       );
 
+      const seedEnvPath = path.join(repo, ".env.local");
+      const originalSeedEnv = await fs.readFile(seedEnvPath, "utf8");
+      assert.match(originalSeedEnv, /^SANITY_API_SEED_TOKEN=$/m);
+      const configuredSeedEnv = originalSeedEnv.replace(
+        "SANITY_API_SEED_TOKEN=",
+        "SANITY_API_SEED_TOKEN=proti-fixture-seed",
+      );
+      await fs.writeFile(seedEnvPath, configuredSeedEnv);
+
+      const requestStart = sanity.requests.length;
       const seed = await runProject(repo, "proti-seed.mjs", {
         args: ["--starter-content"],
         env: { NODE_ENV: "test", PROTI_SANITY_API_BASE_URL: sanity.baseUrl },
       });
       assert.equal(seed.code, 0, seed.stderr);
+      assert.ok(sanity.requests.length > requestStart);
+      for (const request of sanity.requests.slice(requestStart)) {
+        assert.equal(request.authorization, "Bearer proti-fixture-seed");
+      }
       const site = sanity.documents.get(SITE_ID);
       assert.ok(site, "Site should be created by seed");
       assert.deepEqual(site.domains, ["sample.example.com", "localhost"]);
@@ -484,6 +503,7 @@ test(
       assert.ok(tracked.includes("studio/.env.production"));
       assert.ok(!tracked.includes("studio/.env.local"));
       assert.ok(!tracked.includes("web/.env.local"));
+      assert.ok(!tracked.includes(".env.local"));
       git(
         repo,
         "-c",
@@ -527,6 +547,7 @@ test(
         await fs.readFile(webEnvPath, "utf8"),
         /SANITY_API_WRITE_TOKEN=proti-fixture-write/,
       );
+      assert.equal(await fs.readFile(seedEnvPath, "utf8"), configuredSeedEnv);
     } finally {
       await sanity.close();
       await fs.rm(sandbox, { recursive: true, force: true });

@@ -20,6 +20,10 @@ Created by `pnpm proti:init --new-project` in an independent clean clone; the st
 
 Initial `site.domains` automatically includes `localhost`. Keep `proti.config.json` aligned with the **published** Site → Routing document; editing local JSON alone does not update Sanity. In particular, a missing published `localhost` domain causes local Web/CI homepage 404s despite `/api/health` responding successfully.
 
+## CLI: root `.env.local` (secret; ignored)
+
+`pnpm proti:init` generates this file for `SANITY_API_SEED_TOKEN`. Use an Editor-capable Sanity project token for `pnpm proti:seed`. A nonblank shell value takes priority over the root file, followed by the legacy write-token fallback. Do not deploy this file or add the seed token to the Web/Studio dotenv files. See [Sanity token permissions](SANITY_TOKEN_PERMISSIONS.md).
+
 ## Web: `web/.env.local` (secret; ignored)
 
 Use `web/.env.example` for a new setup, or merge only missing entries into existing local configuration. Do not overwrite working secrets. `SANITY_API_SEED_TOKEN` is CLI-only, not a Web dotenv entry. Redis is not required; obsolete rate-limit helpers and settings were removed in Batch 2A. `POLL_VISITOR_SECRET` is required with the write token when voting is enabled; generate a distinct stable secret with `openssl rand -hex 32`. Production Poll POSTs also require `POLL_ALLOWED_ORIGINS`.
@@ -34,7 +38,6 @@ Use `web/.env.example` for a new setup, or merge only missing entries into exist
 | `PROTI_CSP_REPORT_LOGGING`  | Optional temporary local CSP report summaries (`1` enables; unset disables)                     | Server-only configuration                                  |
 | `SANITY_API_READ_TOKEN`     | Draft Mode/draft and raw reads; Live preview                                                    | **Secret; shared with Draft Mode browsers by Sanity Live** |
 | `SANITY_API_WRITE_TOKEN`    | Poll reads/writes; legacy seed fallback                                                         | **Server-only secret**                                     |
-| `SANITY_API_SEED_TOKEN`     | Optional CLI-only provisioning credential; do not deploy                                        | **Secret**                                                 |
 | `SANITY_REVALIDATE_SECRET`  | Verify signed Sanity webhook requests                                                           | **Server-only secret**                                     |
 
 Keep API tokens and the webhook secret out of `NEXT_PUBLIC_*`, `SANITY_STUDIO_*`, Git, and screenshots/logs. The current Live configuration explicitly supplies the read token as `browserToken` in Draft Mode; use a dedicated read-only Viewer-equivalent credential. Published queries use the tokenless base client, so a private dataset is not automatically supported. Production equivalents must be configured separately in **Vercel**; GitHub Actions secrets are not automatically copied there. Forms may require additional `FORM_WEBHOOK_DESTINATIONS` server-side configuration for webhook destinations; see [Multiple Form Webhooks](FORMS_WEBOOK_ROUTING.md). Before deploying, run `pnpm proti:env:check --target=web --mode=production` with the actual deployment environment exported: the offline preflight validates webhook JSON shape, origin lists, and Poll signing configuration without exposing secret values. The feature integrations remain optional. See [Sanity token permissions](SANITY_TOKEN_PERMISSIONS.md) for role selection, CLI-only seeding, and migration.
