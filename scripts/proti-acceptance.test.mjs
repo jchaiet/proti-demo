@@ -397,7 +397,12 @@ test(
           .replace(
             "SANITY_REVALIDATE_SECRET=",
             "SANITY_REVALIDATE_SECRET=fixture-secret",
-          ),
+          )
+          .replace(
+            "POLL_VISITOR_SECRET=",
+            "POLL_VISITOR_SECRET=fixture-poll-secret-at-least-32-characters",
+          )
+          .concat("POLL_ALLOWED_ORIGINS=https://sample.example.com\n"),
       );
 
       const seedEnvPath = path.join(repo, ".env.local");
@@ -446,9 +451,19 @@ test(
       );
 
       const checkBeforeVisual = await runProject(repo, "proti-check.mjs", {
-        env: { NODE_ENV: "test", PROTI_SANITY_API_BASE_URL: sanity.baseUrl },
+        env: {
+          NODE_ENV: "test",
+          PROTI_SANITY_API_BASE_URL: sanity.baseUrl,
+          SANITY_API_WRITE_TOKEN: undefined,
+          POLL_VISITOR_SECRET: undefined,
+          POLL_ALLOWED_ORIGINS: undefined,
+        },
       });
-      assert.equal(checkBeforeVisual.code, 0, checkBeforeVisual.stderr);
+      assert.equal(
+        checkBeforeVisual.code,
+        0,
+        checkBeforeVisual.stdout + checkBeforeVisual.stderr,
+      );
       assert.match(checkBeforeVisual.stdout, /Visual baselines.*Missing/);
       assert.doesNotMatch(checkBeforeVisual.stdout, /✗ /);
 
@@ -490,10 +505,22 @@ test(
       );
       assert.equal(configure.code, 0, configure.stderr);
       const check = await runProject(repo, "proti-check.mjs", {
-        env: { NODE_ENV: "test", PROTI_SANITY_API_BASE_URL: sanity.baseUrl },
+        env: {
+          NODE_ENV: "test",
+          PROTI_SANITY_API_BASE_URL: sanity.baseUrl,
+          SANITY_API_WRITE_TOKEN: undefined,
+          POLL_VISITOR_SECRET: undefined,
+          POLL_ALLOWED_ORIGINS: undefined,
+        },
       });
-      assert.equal(check.code, 0, check.stderr);
-      assert.match(check.stdout, /Proti is ready\./);
+      assert.equal(check.code, 0, check.stdout + check.stderr);
+      assert.match(
+        check.stdout,
+        /✓ Poll visitor signing — Signing secret is configured/,
+      );
+      assert.match(check.stdout, /✓ Poll origins — 1 valid allowed origin/);
+      assert.match(check.stdout, /Proti is ready with 1 warning\./);
+      assert.doesNotMatch(check.stdout, /✗ /);
 
       // Treat the generated project as a normal Git project. Its non-secret
       // Studio mode files must be stageable; secrets must stay untracked.
@@ -546,6 +573,15 @@ test(
       assert.match(
         await fs.readFile(webEnvPath, "utf8"),
         /SANITY_API_WRITE_TOKEN=proti-fixture-write/,
+      );
+      const reinitializedWebEnv = await fs.readFile(webEnvPath, "utf8");
+      assert.match(
+        reinitializedWebEnv,
+        /^SANITY_REVALIDATE_SECRET=fixture-secret$/m,
+      );
+      assert.match(
+        reinitializedWebEnv,
+        /^POLL_VISITOR_SECRET=fixture-poll-secret-at-least-32-characters$/m,
       );
       assert.equal(await fs.readFile(seedEnvPath, "utf8"), configuredSeedEnv);
     } finally {

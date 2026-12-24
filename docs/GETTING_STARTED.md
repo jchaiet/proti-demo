@@ -68,7 +68,14 @@ In [Sanity Manage](https://www.sanity.io/manage), open your project's **API → 
 | `SANITY_API_READ_TOKEN`  | Viewer              | `web/.env.local`  |
 | `SANITY_API_WRITE_TOKEN` | Editor (Polls only) | `web/.env.local`  |
 
-Fill the generated entries in the indicated files. The root seed token is CLI-only; the read token is for Draft Mode, and the optional write token is for Polls. The separate `SANITY_REVALIDATE_SECRET` entry in `web/.env.local` is a webhook signing secret, not an API token.
+Fill the generated entries in the indicated files. The root seed token is CLI-only; the read token is for Draft Mode, and the optional write token is for Polls. The initializer also provides blanks for two signing secrets in `web/.env.local`:
+
+```dotenv
+SANITY_REVALIDATE_SECRET=
+POLL_VISITOR_SECRET=
+```
+
+Generate the revalidation secret with `openssl rand -hex 32`. If using Polls, run the command again for a separate visitor secret and configure the write token. Preserve any existing secrets. In production, the revalidation secret on Vercel must match the Sanity webhook's Secret field; the visitor secret must remain stable and Polls require `POLL_ALLOWED_ORIGINS`. See [Generate signing secrets](PROJECT_INITIALIZATION.md#generate-signing-secrets).
 
 Web also needs `NEXT_SANITY_PROJECT_ID`, `NEXT_SANITY_DATASET`, and `NEXT_SANITY_STUDIO_URL`, which the initializer configures. Studio uses `SANITY_STUDIO_PROJECT_ID`, `SANITY_STUDIO_DATASET`, and optional title/App ID from `studio/.env.local`. Studio Presentation uses the **tracked non-secret** `studio/.env.development` and `studio/.env.production` files; do not move its preview URL into `.env.local`.
 
