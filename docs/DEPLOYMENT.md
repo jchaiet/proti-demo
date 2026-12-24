@@ -103,7 +103,7 @@ Webhook URL:
 POST https://<web-host>/api/revalidate
 ```
 
-The deployed Web uses `SANITY_REVALIDATE_SECRET` to validate the Sanity document webhook signature. Use the **same secret** in the webhook configuration. Do **not** paste an invented or incomplete filter/projection: use the canonical exports from:
+The deployed Web uses `SANITY_REVALIDATE_SECRET` to validate the Sanity document webhook signature. If not already configured, generate a production secret with `openssl rand -hex 32` and set it in Vercel. In [Sanity Manage](https://www.sanity.io/manage), open the project’s API → Webhooks, create or edit the document webhook and enter the **same secret** in its Secret field. See [Sanity webhook configuration](https://www.sanity.io/docs/content-lake/webhooks#secret). Coordinate any rotation on both sides. Do **not** paste an invented or incomplete filter/projection: use the canonical exports from:
 
 ```text
 web/src/cms/revalidation/webhook.ts

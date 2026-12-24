@@ -746,6 +746,7 @@ try {
       SANITY_API_READ_TOKEN: existingWebEnv.SANITY_API_READ_TOKEN || "",
       SANITY_API_WRITE_TOKEN: existingWebEnv.SANITY_API_WRITE_TOKEN || "",
       SANITY_REVALIDATE_SECRET: existingWebEnv.SANITY_REVALIDATE_SECRET || "",
+      POLL_VISITOR_SECRET: existingWebEnv.POLL_VISITOR_SECRET || "",
     },
     "Proti Web local environment (seed token belongs in root .env.local)",
   );
@@ -822,22 +823,37 @@ try {
     "     web/.env.local: SANITY_API_READ_TOKEN (Viewer) and SANITY_API_WRITE_TOKEN (Editor; Polls only).",
   );
   console.log("     See docs/SANITY_TOKEN_PERMISSIONS.md for details.");
-  console.log("  3. Check configuration: pnpm proti:env:check");
   console.log(
-    "  4. Seed a homepage and navigation: pnpm proti:seed --starter-content",
+    "  3. Revalidation: if blank, generate a secret with openssl rand -hex 32.",
+  );
+  console.log(
+    "     Set SANITY_REVALIDATE_SECRET in web/.env.local; use the same production secret in Vercel and the Sanity webhook.",
+  );
+  console.log(
+    "  4. Polls (optional): if enabled and blank, generate a separate secret with openssl rand -hex 32.",
+  );
+  console.log(
+    "     Set POLL_VISITOR_SECRET in web/.env.local with the write token; keep it stable and preserve existing secrets.",
+  );
+  console.log(
+    "     For production, also set POLL_ALLOWED_ORIGINS to the allowed HTTPS origins. See docs/PROJECT_INITIALIZATION.md.",
+  );
+  console.log("  5. Check configuration: pnpm proti:env:check");
+  console.log(
+    "  6. Seed a homepage and navigation: pnpm proti:seed --starter-content",
   );
   console.log("     Site-only alternative: pnpm proti:seed");
   console.log(
-    "  5. Check the published Site and Sanity connection: pnpm proti:check",
+    "  7. Check the published Site and Sanity connection: pnpm proti:check",
   );
   console.log(
-    "  6. Start Studio and Web: pnpm dev:studio / pnpm dev:web (separate terminals)",
+    "  8. Start Studio and Web: pnpm dev:studio / pnpm dev:web (separate terminals)",
   );
   console.log(
-    "  7. Install Playwright Chromium; run pnpm proti:visual:init and review screenshots.",
+    "  9. Install Playwright Chromium; run pnpm proti:visual:init and review screenshots.",
   );
   console.log(
-    "  8. After deploying Web: pnpm proti:configure:production, then redeploy Studio\n",
+    "  10. After deploying Web: pnpm proti:configure:production, then redeploy Studio. Configure the signed Sanity webhook (docs/DEPLOYMENT.md).\n",
   );
 } finally {
   rl?.close();

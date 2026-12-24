@@ -64,10 +64,26 @@ test("fresh clone uses generic defaults and language-region locales", async () =
       await fs.readFile(path.join(repo, ".env.local"), "utf8"),
       /^SANITY_API_SEED_TOKEN=$/m,
     );
-    assert.doesNotMatch(
-      await fs.readFile(path.join(repo, "web", ".env.local"), "utf8"),
-      /^SANITY_API_SEED_TOKEN=/m,
+    const webEnv = await fs.readFile(
+      path.join(repo, "web", ".env.local"),
+      "utf8",
     );
+    assert.doesNotMatch(webEnv, /^SANITY_API_SEED_TOKEN=/m);
+    assert.match(webEnv, /^SANITY_REVALIDATE_SECRET=$/m);
+    assert.match(webEnv, /^POLL_VISITOR_SECRET=$/m);
+    assert.match(
+      result.stdout,
+      /Revalidation: if blank, generate a secret with openssl rand -hex 32/,
+    );
+    assert.match(
+      result.stdout,
+      /Polls \(optional\): if enabled and blank, generate a separate secret/,
+    );
+    assert.match(
+      result.stdout,
+      /same production secret in Vercel and the Sanity webhook/,
+    );
+    assert.match(result.stdout, /POLL_ALLOWED_ORIGINS/);
     assert.equal(gitIn(repo, "check-ignore", "--", ".env.local"), ".env.local");
 
     const config = JSON.parse(
@@ -435,6 +451,10 @@ test("rerunning the initializer reuses local values and preserves secrets", asyn
       .replace(
         "SANITY_REVALIDATE_SECRET=",
         "SANITY_REVALIDATE_SECRET=revalidate-secret",
+      )
+      .replace(
+        "POLL_VISITOR_SECRET=",
+        "POLL_VISITOR_SECRET=fixture-visitor-secret-32-characters-minimum",
       );
 
     await fs.writeFile(webEnvPath, env);
@@ -476,7 +496,19 @@ test("rerunning the initializer reuses local values and preserves secrets", asyn
 
     assert.match(rewrittenEnv, /SANITY_API_WRITE_TOKEN=write-token/);
 
-    assert.match(rewrittenEnv, /SANITY_REVALIDATE_SECRET=revalidate-secret/);
+    assert.match(rewrittenEnv, /^SANITY_REVALIDATE_SECRET=revalidate-secret$/m);
+    assert.match(
+      rewrittenEnv,
+      /^POLL_VISITOR_SECRET=fixture-visitor-secret-32-characters-minimum$/m,
+    );
+    assert.equal(
+      (rewrittenEnv.match(/^POLL_VISITOR_SECRET=/gm) ?? []).length,
+      1,
+    );
+    assert.doesNotMatch(
+      second.stdout + second.stderr,
+      /revalidate-secret|fixture-visitor-secret/,
+    );
     assert.doesNotMatch(rewrittenEnv, /SANITY_API_SEED_TOKEN=/);
     assert.equal(await fs.readFile(seedEnvPath, "utf8"), seedEnv);
     assert.doesNotMatch(second.stdout + second.stderr, /seed-token/);
@@ -501,6 +533,7 @@ test("reinitialization updates owned dotenv keys without discarding integration 
     const web = (await fs.readFile(webPath, "utf8"))
       .replace("NEXT_SANITY_PROJECT_ID=abc123", "NEXT_SANITY_PROJECT_ID=stale")
       .replace(/^NEXT_SANITY_DATASET=.*\n/m, "")
+      .replace(/^POLL_VISITOR_SECRET=.*\n/m, "")
       .concat(
         [
           "# Custom integrations configured by the developer",
@@ -534,6 +567,7 @@ test("reinitialization updates owned dotenv keys without discarding integration 
     assert.match(webAfter, /# Custom integrations configured by the developer/);
     assert.match(webAfter, /FORM_WEBHOOK_DESTINATIONS=.*hooks\.example\.com/);
     assert.match(webAfter, /POLL_ALLOWED_ORIGINS=https:\/\/site\.example\.com/);
+    assert.match(webAfter, /^POLL_VISITOR_SECRET=$/m);
     assert.match(webAfter, /^NEXT_SANITY_DATASET=production$/m);
     assert.match(webAfter, /^NEXT_SANITY_PROJECT_ID=xyz678$/m);
     assert.equal(
