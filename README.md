@@ -44,7 +44,7 @@ cd my-proti-site
 pnpm proti:init --new-project
 ```
 
-The initializer checks that this is an unmodified starter clone with its expected remote, then asks you to type **`RESET GIT HISTORY`**. This intentionally detaches the **new clone** from the original history, preserves the previous `.git` directory as a backup **next to** the new project, and creates an independent Git repository with no remote. It never silently rewrites an established repository. Do **not** use this flag in the maintained starter.
+The initializer checks that this is an unmodified starter clone with its expected remote, then asks you to type **`RESET GIT HISTORY`**. This intentionally discards the **new clone**'s original history and remotes and creates an independent Git repository with no remote. Clones with local-only Git history or stashes are refused. The original `.git` is moved temporarily beside the project for rollback and removed automatically after successful initialization. It never silently rewrites an established repository. Do **not** use this flag in the maintained starter.
 
 After initialization, set a new Git remote for the independent implementation and commit/push through your normal workflow. See [Project Initialization](docs/PROJECT_INITIALIZATION.md) for the full rules and recovery guidance.
 

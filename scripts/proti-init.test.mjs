@@ -761,6 +761,7 @@ async function createStarterCloneFixture() {
     "-m",
     "Existing starter history",
   );
+  gitIn(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
   return { repo, screenshot, commit: gitIn(repo, "rev-parse", "HEAD") };
 }
 
@@ -889,9 +890,122 @@ test("--new-project refuses dirty clones, including untracked files", async () =
   }
 });
 
+async function gitBackups(repo) {
+  return (await fs.readdir(path.dirname(repo))).filter((entry) =>
+    entry.startsWith(`${path.basename(repo)}-git-backup-`),
+  );
+}
+
+test("--new-project refuses a clean clone containing local-only commits", async () => {
+  const { repo } = await createStarterCloneFixture();
+  try {
+    gitIn(
+      repo,
+      "-c",
+      "user.name=Proti Test",
+      "-c",
+      "user.email=proti@example.invalid",
+      "commit",
+      "--allow-empty",
+      "-m",
+      "Unpushed local history",
+    );
+    const commit = gitIn(repo, "rev-parse", "HEAD");
+    assert.equal(gitIn(repo, "status", "--porcelain"), "");
+    const result = await runNode({
+      cwd: repo,
+      script: "scripts/proti-init.mjs",
+      args: ["--new-project"],
+      input: scriptedInput(["RESET GIT HISTORY", ...initialAnswers]),
+    });
+    assert.notEqual(result.code, 0);
+    assert.match(result.stderr, /local-only Git history, stashes/);
+    assert.equal(gitIn(repo, "rev-parse", "HEAD"), commit);
+    assert.equal(gitIn(repo, "remote"), "origin");
+    assert.deepEqual(await gitBackups(repo), []);
+    await assert.rejects(fs.access(path.join(repo, "proti.config.json")), {
+      code: "ENOENT",
+    });
+  } finally {
+    await removeTempRepo(repo);
+  }
+});
+
+test("--new-project refuses a clean clone with a stash", async () => {
+  const { repo } = await createStarterCloneFixture();
+  try {
+    await fs.appendFile(path.join(repo, "package.json"), "\n");
+    gitIn(
+      repo,
+      "-c",
+      "user.name=Proti Test",
+      "-c",
+      "user.email=proti@example.invalid",
+      "stash",
+      "push",
+      "-m",
+      "Local work",
+    );
+    const stash = gitIn(repo, "stash", "list");
+    assert.ok(stash);
+    assert.equal(gitIn(repo, "status", "--porcelain"), "");
+    const result = await runNode({
+      cwd: repo,
+      script: "scripts/proti-init.mjs",
+      args: ["--new-project"],
+      input: scriptedInput(["RESET GIT HISTORY", ...initialAnswers]),
+    });
+    assert.notEqual(result.code, 0);
+    assert.match(result.stderr, /local-only Git history, stashes/);
+    assert.equal(gitIn(repo, "stash", "list"), stash);
+    assert.equal(gitIn(repo, "remote"), "origin");
+    assert.deepEqual(await gitBackups(repo), []);
+  } finally {
+    await removeTempRepo(repo);
+  }
+});
+
+test("failed Git initialization restores the original metadata and removes the temporary backup", async () => {
+  const { repo, commit } = await createStarterCloneFixture();
+  const template = await fs.mkdtemp(
+    path.join(path.dirname(repo), `${path.basename(repo)}-broken-template-`),
+  );
+  try {
+    // Invalid template config forces git init to fail AFTER the metadata move.
+    await fs.writeFile(path.join(template, "config"), "[broken\n");
+    const result = await runNode({
+      cwd: repo,
+      script: "scripts/proti-init.mjs",
+      args: ["--new-project"],
+      input: scriptedInput(["RESET GIT HISTORY", ...initialAnswers]),
+      env: { GIT_TEMPLATE_DIR: template },
+    });
+    assert.notEqual(result.code, 0);
+    assert.match(
+      result.stderr,
+      /Git initialization failed; original Git metadata restored/,
+    );
+    assert.equal(gitIn(repo, "rev-parse", "HEAD"), commit);
+    assert.equal(
+      gitIn(repo, "remote", "get-url", "origin"),
+      "git@github.com:example/proti-demo.git",
+    );
+    assert.deepEqual(await gitBackups(repo), []);
+  } finally {
+    await removeTempRepo(template);
+    await removeTempRepo(repo);
+  }
+});
+
 test("explicit --new-project detaches a clean starter clone and clears inherited screenshots", async () => {
   const { repo, screenshot, commit } = await createStarterCloneFixture();
+  const olderBackup = path.join(
+    path.dirname(repo),
+    `${path.basename(repo)}-git-backup-older`,
+  );
   try {
+    await fs.mkdir(olderBackup);
+    await fs.writeFile(path.join(olderBackup, "keep"), "older backup");
     const result = await runNode({
       cwd: repo,
       script: "scripts/proti-init.mjs",
@@ -901,6 +1015,15 @@ test("explicit --new-project detaches a clean starter clone and clears inherited
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, /Initialized independent Git repository/);
     assert.match(result.stdout, /Removed inherited demo visual baselines/);
+    assert.match(
+      result.stdout,
+      /Removed temporary original Git metadata backup/,
+    );
+    assert.deepEqual(await gitBackups(repo), [path.basename(olderBackup)]);
+    assert.equal(
+      await fs.readFile(path.join(olderBackup, "keep"), "utf8"),
+      "older backup",
+    );
     assert.equal(gitIn(repo, "remote", "-v"), "");
     assert.equal(gitIn(repo, "rev-list", "--count", "--all"), "0");
     assert.equal(
@@ -911,6 +1034,7 @@ test("explicit --new-project detaches a clean starter clone and clears inherited
     await assert.rejects(fs.access(screenshot), { code: "ENOENT" });
     assert.ok(commit);
   } finally {
+    await removeTempRepo(olderBackup);
     await removeTempRepo(repo);
   }
 });
@@ -941,6 +1065,7 @@ test("new project does not inherit the starter production Presentation URL", asy
       "-m",
       "Starter production configuration",
     );
+    gitIn(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
 
     const answers = [...initialAnswers];
     answers[8] = "pilot.example.com";
