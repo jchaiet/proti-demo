@@ -114,6 +114,7 @@ async function createFixture() {
     "origin",
     "https://github.com/example/proti-demo.git",
   );
+  git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
   return { sandbox, repo };
 }
 
@@ -342,6 +343,16 @@ test(
         "true",
       );
       assert.ok((await fs.stat(originalGitDir)).isDirectory());
+      assert.match(
+        init.stdout,
+        /Removed temporary original Git metadata backup/,
+      );
+      assert.ok(
+        !(await fs.readdir(sandbox)).some((entry) =>
+          entry.startsWith(`${path.basename(repo)}-git-backup-`),
+        ),
+        "Successful initialization must not retain the original Git metadata",
+      );
       for (const platform of ["chromium-desktop", "chromium-mobile"]) {
         await assert.rejects(
           fs.access(
@@ -594,8 +605,6 @@ test(
     } finally {
       await sanity.close();
       await fs.rm(sandbox, { recursive: true, force: true });
-      // The old demo Git metadata backup is stored next to generated-site,
-      // inside sandbox, and is removed by the cleanup above.
     }
   },
 );

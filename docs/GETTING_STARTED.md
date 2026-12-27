@@ -50,7 +50,7 @@ cd my-proti-site
 pnpm proti:init --new-project
 ```
 
-Run initialization **before other edits**. It requires a clean clone with the expected starter remote and the exact typed confirmation `RESET GIT HISTORY`. It backs up the original `.git` beside the clone and creates a new independent repository history without a remote. Set your own project remote afterward. Never use this command to reset the maintained `proti-demo` repository.
+Run initialization **before other edits**. It requires a clean clone with the expected starter remote and the exact typed confirmation `RESET GIT HISTORY`. Clones with stashes or local-only Git history are refused. It creates a new independent repository with no remote, temporarily retains the old Git metadata for rollback, and deletes that temporary backup on success. The reset permanently discards the old local history. Set your own project remote afterward. Never use this command to reset the maintained `proti-demo` repository.
 
 The initializer collects project identity, Sanity project/dataset, Studio/Web URLs, Site domains/canonical domain, and locale configuration. It writes `proti.config.json`, a root CLI `.env.local`, Web/Studio local environment files, mode-specific Studio Presentation URLs, and project-specific package names. It also removes inherited demo visual screenshots on first initialization. For an _already initialized independent site_, running `pnpm proti:init` again updates only managed environment keys: custom Form/Poll integration variables and comments remain intact. Never rerun with `--new-project` on an initialized site.
 

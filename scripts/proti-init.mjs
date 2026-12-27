@@ -419,6 +419,26 @@ async function inspectProjectGit() {
         "Only an unchanged starter clone can be detached.",
     );
   }
+  // A clean worktree alone does not establish that all history is disposable:
+  // locally created commits, stashes, and reflog-only commits may still exist.
+  // The successful reset now deletes the old metadata, so refuse anything
+  // that is not reachable from locally recorded starter remote-tracking refs.
+  if (
+    tryGit(["stash", "list"]) !== "" ||
+    tryGit([
+      "rev-list",
+      "--count",
+      "HEAD",
+      "--all",
+      "--reflog",
+      "--not",
+      "--remotes=origin",
+    ]) !== "0"
+  ) {
+    throw new Error(
+      "Refusing --new-project: local-only Git history, stashes, or missing starter tracking refs detected. Use a fresh clone; preserve your local work first.",
+    );
+  }
   return { mode: "detach-starter", gitPath };
 }
 
@@ -427,7 +447,7 @@ async function confirmHistoryReset(rl, scriptedAnswers, scriptedState) {
     rl,
     scriptedAnswers,
     scriptedState,
-    `To permanently disconnect this clone's Git history, type ${GIT_RESET_CONFIRMATION}`,
+    `To permanently discard this clone's original Git history and remotes (no backup retained after success), type ${GIT_RESET_CONFIRMATION}`,
   );
   if (acknowledgement !== GIT_RESET_CONFIRMATION) {
     throw new Error(
@@ -444,34 +464,49 @@ async function setupProjectGit(gitPlan) {
       git(["config", "--local", "proti.initialized", "true"]);
     }
     console.log("✓ Existing Git repository and history preserved");
-    return false;
+    return { freshRepository: false, backup: null };
   }
 
   if (gitPlan.mode === "new-repository") {
     git(["init", "-b", "main"]);
     git(["config", "--local", "proti.initialized", "true"]);
     console.log("✓ Initialized a fresh Git repository (no remotes)");
-    return true;
+    return { freshRepository: true, backup: null };
   }
 
-  // Explicitly authorized first-time clone only. Save the original Git
-  // directory outside this project so the old history stays recoverable.
-  const backup = path.join(
-    path.dirname(ROOT),
-    `${path.basename(ROOT)}-git-backup-${Date.now()}-${process.pid}`,
+  // Explicitly authorized first-time clone only. Use a uniquely created
+  // temporary sibling directory, so cleanup never targets an older backup.
+  // Keep the old metadata recoverable until the whole initializer succeeds.
+  const backup = await fs.mkdtemp(
+    path.join(path.dirname(ROOT), `${path.basename(ROOT)}-git-backup-`),
   );
-  await fs.rename(gitPlan.gitPath, backup);
+  const backupGitPath = path.join(backup, ".git");
+  try {
+    await fs.rename(gitPlan.gitPath, backupGitPath);
+  } catch (error) {
+    await fs.rmdir(backup);
+    throw error;
+  }
+  console.log(`  Temporary Git rollback backup: ${backupGitPath}`);
   try {
     git(["init", "-b", "main"]);
     git(["config", "--local", "proti.initialized", "true"]);
+    if (
+      git(["remote"]) !== "" ||
+      git(["rev-list", "--count", "--all"]) !== "0"
+    ) {
+      throw new Error(
+        "New Git repository unexpectedly contains remotes or history.",
+      );
+    }
     console.log(
       "✓ Initialized independent Git repository (no inherited history or remotes)",
     );
-    console.log(`  Previous Git metadata backed up at: ${backup}`);
-    return true;
+    return { freshRepository: true, backup };
   } catch (error) {
     await fs.rm(gitPlan.gitPath, { recursive: true, force: true });
-    await fs.rename(backup, gitPlan.gitPath);
+    await fs.rename(backupGitPath, gitPlan.gitPath);
+    await fs.rmdir(backup);
     throw new Error(
       `Git initialization failed; original Git metadata restored. ${error.message}`,
     );
@@ -784,7 +819,7 @@ try {
     `${packageName}-studio`,
   );
 
-  const freshRepository = await setupProjectGit(gitPlan);
+  const { freshRepository, backup } = await setupProjectGit(gitPlan);
 
   // Check after Git setup, since detaching a clone discards local Git excludes.
   // Protect the CLI-only secret even in a project without dotenv ignore rules.
@@ -802,6 +837,20 @@ try {
     "Proti CLI seed credential (Editor; local only, never deploy)",
   );
   if (freshRepository) await clearInheritedVisualBaselines();
+
+  // The new repository and project configuration are ready. Cleanup is
+  // deliberately outside the Git rollback catch: even a partial removal
+  // must never cause us to restore a damaged copy over the new repository.
+  if (backup) {
+    try {
+      await fs.rm(backup, { recursive: true, force: true });
+      console.log("✓ Removed temporary original Git metadata backup");
+    } catch {
+      console.warn(
+        `! Initialization succeeded, but the temporary Git backup could not be completely removed: ${backup}. Verify the new repository and remove this directory manually.`,
+      );
+    }
+  }
 
   console.log("\n✓ Wrote proti.config.json");
   console.log("✓ Wrote root .env.local (CLI seed token only)");

@@ -19,7 +19,8 @@ The root `package.json` includes `scripts/proti-init.test.mjs`, `proti-seed.test
 - `localhost` added to a new Site's domains; canonical hostname must be among domains.
 - Locale syntax and default locale validated (e.g., `en-us`, `es-us`).
 - Maintained source (`git config --local proti.sourceRepository true`) refuses any initialization.
-- Clean starter clone refuses ordinary init and requires `--new-project` + **`RESET GIT HISTORY`** acknowledgement for independent Git history.
+- Clean starter clone refuses ordinary init and requires `--new-project` + **`RESET GIT HISTORY`** acknowledgement for independent Git history. Dirty worktrees, stashes and local-only Git history are refused.
+- A successful reset removes its own temporary backup; original metadata is restored if Git initialization fails. Older backups and independent project remotes/history are not removed.
 - Dirty trees, unexpected remotes, worktrees/symlinks, and initialized projects refuse destructive Git operations.
 - Independent projects preserve history, remotes, secrets, custom Web/Studio environment entries and comments, and visual PNGs on ordinary reinit. Managed environment keys are updated without duplicates; legacy Studio Presentation URL entries migrate to mode files.
 - First independent Git initialization clears inherited demo screenshot PNGs; visual baseline init generates both required desktop/mobile snapshots and protects existing snapshots unless `--force`.

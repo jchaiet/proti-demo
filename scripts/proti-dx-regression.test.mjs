@@ -177,6 +177,7 @@ test("an unchanged starter clone can detach its Git history only with explicit n
       "origin",
       "https://github.com/jchaiet/proti-demo.git",
     );
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
     const initialHead = git(repo, "rev-parse", "HEAD");
 
     const refusal = await runNode({
@@ -224,7 +225,15 @@ test("an unchanged starter clone can detach its Git history only with explicit n
       git(repo, "config", "--local", "--get", "proti.initialized"),
       "true",
     );
-    assert.match(initialized.stdout, /Previous Git metadata backed up at:/);
+    assert.match(
+      initialized.stdout,
+      /Removed temporary original Git metadata backup/,
+    );
+    assert.ok(
+      !(await fs.readdir(sandbox)).some((entry) =>
+        entry.startsWith(`${path.basename(repo)}-git-backup-`),
+      ),
+    );
     assert.equal(
       JSON.parse(
         await fs.readFile(path.join(repo, "proti.config.json"), "utf8"),

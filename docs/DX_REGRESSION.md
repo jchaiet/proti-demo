@@ -13,7 +13,7 @@ pnpm test:proti:dx
 This command runs `scripts/proti-dx-regression.test.mjs` and checks:
 
 1. **New site initialization:** The real `proti:init` writes matching project, Web, and Studio configuration. The generated `.env` files pass the real offline `proti:env:check` command.
-2. **Git-history protection:** A disposable starter-like Git clone refuses unconfirmed initialization and permits `--new-project` only with the exact `RESET GIT HISTORY` acknowledgement. The new repository has no inherited remote. The maintained source marker blocks initialization before any files are changed.
+2. **Git-history protection:** A disposable starter-like Git clone refuses unconfirmed initialization and permits `--new-project` only with the exact `RESET GIT HISTORY` acknowledgement. The new repository has no inherited remote or commits, and no original Git backup is retained after successful initialization. Local-only commits and stashes prevent the reset; a failed Git initialization restores the original metadata. The maintained source marker blocks initialization before any files are changed.
 3. **Invalid configuration:** Changes that make Studio and Web inconsistent produce nonzero exit codes and actionable variable names, without echoing configuration values.
 4. **Local versus CI mode:** CI mode does not silently load local Web `.env` files and succeeds with explicit exported settings.
 5. **Production safety:** `PROTI_VISUAL_FIXTURES=1` is rejected by the production Web preflight.

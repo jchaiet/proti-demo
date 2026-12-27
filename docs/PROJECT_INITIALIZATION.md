@@ -30,7 +30,17 @@ In a fresh clone of the starter, run **before editing files**:
 pnpm proti:init --new-project
 ```
 
-The command requires a clean clone with the expected starter remote and the exact typed `RESET GIT HISTORY` confirmation. It backs up the old `.git` beside the project and initializes an independent repository with no remote. **Never run it in the maintained source repository.**
+The command requires a clean clone with the expected starter remote and the exact typed `RESET GIT HISTORY` confirmation. The clone must not contain stashes or local-only Git history (including reflog-only commits not reachable from the starter's remote-tracking refs). It moves the old `.git` to a temporary sibling folder, creates a new independent repository with no remote or inherited commits, and deletes that temporary folder after successful initialization. A failed Git initialization restores the old Git metadata; if initialization is interrupted after the Git reset, the printed temporary backup path is available for manual recovery. **The confirmation permanently discards the old local Git history on success. Never run it in the maintained source repository.**
+
+To verify independence from the project root:
+
+```bash
+git remote -v
+git rev-list --count --all
+git config --local --get proti.initialized
+```
+
+Before making the first commit or adding your own remote, the first command should produce no output, the second should return `0`, and the third should return `true`. If an earlier initializer left a sibling `<project>-git-backup-...` folder, it is not used by the new repository. After verifying the project and confirming you do not need the old metadata for recovery, manually delete that exact folder; do not delete the current project's `.git`. The initializer only removes the temporary backup created by its own successful invocation, never older backups.
 
 The initializer prompts for:
 
