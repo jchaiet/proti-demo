@@ -402,7 +402,10 @@ test(
             "POLL_VISITOR_SECRET=",
             "POLL_VISITOR_SECRET=fixture-poll-secret-at-least-32-characters",
           )
-          .concat("POLL_ALLOWED_ORIGINS=https://sample.example.com\n"),
+          .replace(
+            "POLL_ALLOWED_ORIGINS=",
+            "POLL_ALLOWED_ORIGINS=https://sample.example.com",
+          ),
       );
 
       const seedEnvPath = path.join(repo, ".env.local");
@@ -582,6 +585,10 @@ test(
       assert.match(
         reinitializedWebEnv,
         /^POLL_VISITOR_SECRET=fixture-poll-secret-at-least-32-characters$/m,
+      );
+      assert.match(
+        reinitializedWebEnv,
+        /^POLL_ALLOWED_ORIGINS=https:\/\/sample\.example\.com$/m,
       );
       assert.equal(await fs.readFile(seedEnvPath, "utf8"), configuredSeedEnv);
     } finally {

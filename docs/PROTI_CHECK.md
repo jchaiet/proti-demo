@@ -33,11 +33,13 @@ This is a per-checkout `.git/config` setting, **not** a tracked exception or per
 
 ## Readiness and warnings
 
-A completely configured independent project prints a set of `✓` checks and ends with `Proti is ready.` If some optional or not-yet-deployed pieces remain, it can still report readiness **with warnings**. Examples:
+A configured independent project with no warnings prints `Proti is ready.` It can also report readiness **with warnings** for optional or not-yet-deployed pieces and intentional integration advisories, even when all required settings are valid. Examples:
 
 - No production HTTPS Presentation URL yet: deploy Web, then use `pnpm proti:configure:production --url=https://...` and redeploy Studio.
 - Missing visual baselines: seed/publish homepage, run `pnpm proti:visual:init`, review/commit screenshots.
 - Missing operational read/write token or webhook secret: configure features that require those operations; do not expose secrets.
+- **Poll origins:** If Polls are enabled, set `POLL_ALLOWED_ORIGINS=http://localhost:3000` in `web/.env.local` (or your actual local Web origin); set exact public HTTPS Web origins, comma-separated, in Vercel. See [Configure Poll allowed origins](PROJECT_INITIALIZATION.md#configure-poll-allowed-origins-optional).
+- **Poll vote deduplication:** Expected advisory even when Polls are fully configured. No additional environment variable or service is needed. The current signed cookies and bounded receipts do not ensure one vote per person; see [Poll vote integrity](POLL_VOTE_INTEGRITY.md).
 - Source Site domains differ from published Site metadata: check intentional drift and keep routing consistent.
 - `localhost` missing: add it to **both** local config and published Site Routing for CI/local host resolution.
 - CI process sets a legacy `SANITY_STUDIO_PREVIEW_URL`: remove that environment override from the Studio job.

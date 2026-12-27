@@ -71,6 +71,7 @@ test("fresh clone uses generic defaults and language-region locales", async () =
     assert.doesNotMatch(webEnv, /^SANITY_API_SEED_TOKEN=/m);
     assert.match(webEnv, /^SANITY_REVALIDATE_SECRET=$/m);
     assert.match(webEnv, /^POLL_VISITOR_SECRET=$/m);
+    assert.match(webEnv, /^POLL_ALLOWED_ORIGINS=$/m);
     assert.match(
       result.stdout,
       /Revalidation: if blank, generate a secret with openssl rand -hex 32/,
@@ -83,7 +84,15 @@ test("fresh clone uses generic defaults and language-region locales", async () =
       result.stdout,
       /same production secret in Vercel and the Sanity webhook/,
     );
-    assert.match(result.stdout, /POLL_ALLOWED_ORIGINS/);
+    assert.match(
+      result.stdout,
+      /POLL_ALLOWED_ORIGINS=http:\/\/localhost:3000 in web\/\.env\.local/,
+    );
+    assert.match(result.stdout, /exact public HTTPS Web origins/);
+    assert.match(
+      result.stdout,
+      /vote deduplication warning is an expected advisory/,
+    );
     assert.equal(gitIn(repo, "check-ignore", "--", ".env.local"), ".env.local");
 
     const config = JSON.parse(
@@ -455,6 +464,10 @@ test("rerunning the initializer reuses local values and preserves secrets", asyn
       .replace(
         "POLL_VISITOR_SECRET=",
         "POLL_VISITOR_SECRET=fixture-visitor-secret-32-characters-minimum",
+      )
+      .replace(
+        "POLL_ALLOWED_ORIGINS=",
+        "POLL_ALLOWED_ORIGINS=http://localhost:3000,https://site.example.com",
       );
 
     await fs.writeFile(webEnvPath, env);
@@ -505,6 +518,14 @@ test("rerunning the initializer reuses local values and preserves secrets", asyn
       (rewrittenEnv.match(/^POLL_VISITOR_SECRET=/gm) ?? []).length,
       1,
     );
+    assert.match(
+      rewrittenEnv,
+      /^POLL_ALLOWED_ORIGINS=http:\/\/localhost:3000,https:\/\/site\.example\.com$/m,
+    );
+    assert.equal(
+      (rewrittenEnv.match(/^POLL_ALLOWED_ORIGINS=/gm) ?? []).length,
+      1,
+    );
     assert.doesNotMatch(
       second.stdout + second.stderr,
       /revalidate-secret|fixture-visitor-secret/,
@@ -534,11 +555,11 @@ test("reinitialization updates owned dotenv keys without discarding integration 
       .replace("NEXT_SANITY_PROJECT_ID=abc123", "NEXT_SANITY_PROJECT_ID=stale")
       .replace(/^NEXT_SANITY_DATASET=.*\n/m, "")
       .replace(/^POLL_VISITOR_SECRET=.*\n/m, "")
+      .replace(/^POLL_ALLOWED_ORIGINS=.*\n/m, "")
       .concat(
         [
           "# Custom integrations configured by the developer",
           `FORM_WEBHOOK_DESTINATIONS='[{"id":"primary","url":"https://hooks.example.com"}]'`,
-          "POLL_ALLOWED_ORIGINS=https://site.example.com",
           "NEXT_SANITY_PROJECT_ID=duplicate-should-disappear",
           "",
         ].join("\n"),
@@ -566,7 +587,7 @@ test("reinitialization updates owned dotenv keys without discarding integration 
     const studioAfter = await fs.readFile(studioPath, "utf8");
     assert.match(webAfter, /# Custom integrations configured by the developer/);
     assert.match(webAfter, /FORM_WEBHOOK_DESTINATIONS=.*hooks\.example\.com/);
-    assert.match(webAfter, /POLL_ALLOWED_ORIGINS=https:\/\/site\.example\.com/);
+    assert.match(webAfter, /^POLL_ALLOWED_ORIGINS=$/m);
     assert.match(webAfter, /^POLL_VISITOR_SECRET=$/m);
     assert.match(webAfter, /^NEXT_SANITY_DATASET=production$/m);
     assert.match(webAfter, /^NEXT_SANITY_PROJECT_ID=xyz678$/m);
