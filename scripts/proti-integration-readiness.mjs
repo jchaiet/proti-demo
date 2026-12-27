@@ -97,7 +97,7 @@ function checkOrigins(env, key, label, { fallbackOnVercel = false } = {}) {
     return result(
       isProduction ? "fail" : "warn",
       label,
-      `${key} is unset. Production requests require an explicit trusted origin${fallbackOnVercel ? " or a platform-provided Vercel hostname" : ""}.`,
+      `${key} is unset. Production requests require an explicit trusted origin${fallbackOnVercel ? " or a platform-provided Vercel hostname" : ""}. Set exact comma-separated Web origins in web/.env.local for development or the Web deployment environment for production.`,
     );
   }
 
@@ -306,7 +306,7 @@ function checkPolls(env, output) {
     result(
       "warn",
       "Poll vote deduplication",
-      "Signed visitor cookies and bounded recent vote-attempt receipts deter repeats and recover recent retries; they do not provide exact-once enforcement across browsers, cleared cookies or evicted receipts.",
+      "Expected advisory; no additional configuration is required. Signed visitor cookies and bounded recent vote-attempt receipts deter repeats and recover recent retries; they do not provide exact-once enforcement across browsers, cleared cookies or evicted receipts.",
     ),
   );
 }

@@ -747,6 +747,7 @@ try {
       SANITY_API_WRITE_TOKEN: existingWebEnv.SANITY_API_WRITE_TOKEN || "",
       SANITY_REVALIDATE_SECRET: existingWebEnv.SANITY_REVALIDATE_SECRET || "",
       POLL_VISITOR_SECRET: existingWebEnv.POLL_VISITOR_SECRET || "",
+      POLL_ALLOWED_ORIGINS: existingWebEnv.POLL_ALLOWED_ORIGINS || "",
     },
     "Proti Web local environment (seed token belongs in root .env.local)",
   );
@@ -836,7 +837,13 @@ try {
     "     Set POLL_VISITOR_SECRET in web/.env.local with the write token; keep it stable and preserve existing secrets.",
   );
   console.log(
-    "     For production, also set POLL_ALLOWED_ORIGINS to the allowed HTTPS origins. See docs/PROJECT_INITIALIZATION.md.",
+    "     Local development: POLL_ALLOWED_ORIGINS=http://localhost:3000 in web/.env.local (use your actual Web origin).",
+  );
+  console.log(
+    "     On Vercel: set POLL_ALLOWED_ORIGINS to exact public HTTPS Web origins (comma-separated; no paths or trailing slash).",
+  );
+  console.log(
+    "     Leave all Poll settings blank if disabled. The Poll vote deduplication warning is an expected advisory. See docs/PROJECT_INITIALIZATION.md.",
   );
   console.log("  5. Check configuration: pnpm proti:env:check");
   console.log(

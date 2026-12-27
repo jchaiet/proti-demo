@@ -68,9 +68,10 @@ After initialization, set a new Git remote for the independent implementation an
    SANITY_API_WRITE_TOKEN=
    SANITY_REVALIDATE_SECRET=
    POLL_VISITOR_SECRET=
+   POLL_ALLOWED_ORIGINS=
    ```
 
-   Generate the revalidation secret with `openssl rand -hex 32`. If enabling Polls, run it again for a different visitor secret. Preserve existing values. Configure the matching production revalidation secret in Vercel and Sanity, and keep the visitor secret stable. See [Generate signing secrets](docs/PROJECT_INITIALIZATION.md#generate-signing-secrets) and [Sanity token permissions](docs/SANITY_TOKEN_PERMISSIONS.md). Never deploy the seed token or commit credentials.
+   Generate the revalidation secret with `openssl rand -hex 32`. If enabling Polls, run it again for a different visitor secret. Preserve existing values. Configure the matching production revalidation secret in Vercel and Sanity, and keep the visitor secret stable. For Polls, set `POLL_ALLOWED_ORIGINS=http://localhost:3000` locally, and exact public HTTPS Web origins in Vercel. The Poll deduplication warning is an expected advisory. See [Generate signing secrets](docs/PROJECT_INITIALIZATION.md#generate-signing-secrets) and [Sanity token permissions](docs/SANITY_TOKEN_PERMISSIONS.md). Never deploy the seed token or commit credentials.
 
 3. Seed only a Site, or seed a Site with the minimal published homepage/navigation structure:
 

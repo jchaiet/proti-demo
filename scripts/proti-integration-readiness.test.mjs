@@ -23,8 +23,8 @@ const find = (results, label) => results.find((item) => item.label === label);
 
 const cases = [
   {
-    name: "optional forms and polls are disabled without errors or warnings",
-    env: {},
+    name: "blank generated Poll settings leave optional integrations disabled",
+    env: { POLL_VISITOR_SECRET: "", POLL_ALLOWED_ORIGINS: "" },
     assert: (rows) => {
       assert.equal(find(rows, "Forms")?.level, "pass");
       assert.equal(find(rows, "Polls")?.level, "pass");
@@ -158,6 +158,56 @@ const cases = [
     },
   },
   {
+    name: "local Poll origin resolves the warning without requiring HTTPS in development",
+    env: { ...validPoll, POLL_ALLOWED_ORIGINS: "http://localhost:3000" },
+    runtime: { NODE_ENV: "development" },
+    assert: (rows) => {
+      assert.equal(find(rows, "Poll origins")?.level, "pass");
+      const advisory = find(rows, "Poll vote deduplication");
+      assert.equal(advisory?.level, "warn");
+      assert.match(
+        advisory?.detail ?? "",
+        /Expected advisory; no additional configuration is required/,
+      );
+      assert.ok(rows.every(({ level }) => level !== "fail"));
+    },
+  },
+  {
+    name: "missing Poll origin warns with configuration guidance in development",
+    env: { ...validPoll, POLL_ALLOWED_ORIGINS: "" },
+    runtime: { NODE_ENV: "development" },
+    assert: (rows) => {
+      const origins = find(rows, "Poll origins");
+      assert.equal(origins?.level, "warn");
+      assert.match(origins?.detail ?? "", /web\/\.env\.local for development/);
+      assert.match(
+        origins?.detail ?? "",
+        /Web deployment environment for production/,
+      );
+    },
+  },
+  {
+    name: "production Poll origins accept exact comma-separated HTTPS origins",
+    env: {
+      ...validPoll,
+      POLL_ALLOWED_ORIGINS: "https://example.test,https://www.example.test",
+    },
+    runtime: { NODE_ENV: "production" },
+    assert: (rows) => {
+      assert.equal(find(rows, "Poll origins")?.level, "pass");
+      assert.match(
+        find(rows, "Poll origins")?.detail ?? "",
+        /2 valid allowed origin/,
+      );
+    },
+  },
+  {
+    name: "local HTTP Poll origin cannot pass production preflight",
+    env: { ...validPoll, POLL_ALLOWED_ORIGINS: "http://localhost:3000" },
+    runtime: { NODE_ENV: "production" },
+    assert: (rows) => assert.equal(find(rows, "Poll origins")?.level, "fail"),
+  },
+  {
     name: "poll with short signing secret is rejected",
     env: { ...validPoll, POLL_VISITOR_SECRET: "short" },
     assert: (rows) =>
@@ -170,9 +220,13 @@ const cases = [
       assert.equal(find(rows, "Poll Sanity mutations")?.level, "fail"),
   },
   {
-    name: "poll origin is required in production",
+    name: "poll origin is required in production even with a trusted Vercel host",
     env: { ...validPoll, POLL_ALLOWED_ORIGINS: "" },
-    runtime: { NODE_ENV: "production" },
+    runtime: {
+      NODE_ENV: "production",
+      VERCEL: "1",
+      VERCEL_URL: "my-site.vercel.app",
+    },
     assert: (rows) => assert.equal(find(rows, "Poll origins")?.level, "fail"),
   },
   {
