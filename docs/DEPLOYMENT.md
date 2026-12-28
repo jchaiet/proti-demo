@@ -157,16 +157,16 @@ see [API Boundary Regression](API_BOUNDARY_REGRESSION.md).
 
 ## 6. GitHub Actions and visuals
 
-The CI workflow has Studio, Web, Playwright smoke, and Playwright visual jobs. It uses **`http://localhost:3000`** in browser jobs, starts `pnpm exec next start -p 3000`, and checks readiness through `/api/health`. The published Site must include `localhost` or the homepage smoke tests fail with 404. See [Testing](TESTING.md).
+The CI workflow has Studio, Web, Playwright smoke, and Playwright visual jobs. It uses **`http://localhost:3000`** in browser jobs, starts `pnpm exec next start -p 3000`, and checks readiness through `/api/health`. The published Site must include `localhost` and the published default-locale homepage or the homepage smoke tests fail with 404. See [smoke setup and troubleshooting](PROJECT_INITIALIZATION.md#7-verify-ci-smoke-tests).
 
 Before the first PR in an independent project, create and commit its own screenshot baselines:
 
 ```bash
-pnpm --dir web exec playwright install chromium
+pnpm --dir web exec playwright install --with-deps chromium firefox
 pnpm proti:visual:init
 ```
 
-CI does **not** regenerate baselines. Published Sanity content changes can invalidate old snapshots; evaluate differences rather than increasing screenshot tolerance automatically.
+CI does **not** regenerate baselines. These fixture snapshots are independent of published Sanity content. Run the separate CMS smoke suite on a normal production build before pushing; evaluate screenshot differences rather than increasing tolerance automatically.
 
 ## Release deployment checklist
 

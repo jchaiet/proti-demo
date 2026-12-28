@@ -82,7 +82,7 @@ studio/.env.development
 studio/.env.production
 ```
 
-It also updates the package names in the root, Web, and Studio `package.json` files.
+It also updates the package names in the root, Web, and Studio `package.json` files. When creating a fresh independent Git repository, all three package versions start at `0.0.1`; dependency version declarations and the lockfile are not modified. Existing repositories retain their manifest versions, including on subsequent initialization runs.
 
 The initial run creates managed `.env.local` entries. If you later rerun `pnpm proti:init` in an _already initialized, independent project_, it updates the keys it manages while preserving unrelated environment variables and comments, including optional Form and Poll integration settings. It removes the old `SANITY_STUDIO_PREVIEW_URL` from `studio/.env.local`, keeping Presentation URLs in the two Studio mode files. **Configuration values you intentionally change in the prompts will still replace their corresponding managed keys.** Back up local configuration before substantial reconfiguration.
 
@@ -242,9 +242,10 @@ The check is read-only. It uses `SANITY_API_READ_TOKEN` if present, otherwise an
 - root/Web/Studio package names
 - required token/secret presence
 - Sanity connectivity
-- configured Site identity, canonical domain, and locale configuration
+- published Site identity, canonical domain, and locale configuration
+- published Site includes the CI hostname and has a published default-locale homepage
 
-Because starter content is optional, missing starter documents do not make `proti:check` fail.
+Because starter content is optional, missing starter documents do not make `proti:check` fail. Resolve **Smoke Site domain** and **Smoke homepage** warnings before running CI.
 
 ## Deterministic visual baseline setup (v0.5.0)
 
@@ -286,6 +287,59 @@ Web     http://localhost:3000
 ```
 
 Use `localhost` for the local Site domain unless the Site is intentionally configured differently.
+
+## 7. Verify CI smoke tests
+
+A homepage-only site is sufficient. Smoke tests use the real published Site at
+`http://localhost:3000/`, independently of Vercel and the visual fixtures.
+
+1. In Studio, open the **Site → Routing → Domains** list. Include the exact
+   hostname `localhost` (no scheme, port or trailing slash) alongside your
+   deployed hostname(s), then publish. Keep the production canonical domain
+   unchanged. Keep `proti.config.json` in sync; changing that file alone does
+   not update existing Sanity documents.
+2. Open the default-locale **Page → Routing**. Select the same Site,
+   its exact default locale, enable **Homepage**, and publish. A page titled
+   Home, a draft, or a homepage for another locale does not satisfy `/`.
+   If you have not created a homepage, use
+   `pnpm proti:seed --starter-content` and verify the published result.
+3. Run `pnpm proti:check`. Resolve its **Smoke Site domain** and
+   **Smoke homepage** warnings. Ensure GitHub Actions uses the pilot's
+   `NEXT_SANITY_PROJECT_ID`, `NEXT_SANITY_DATASET` and
+   `NEXT_SANITY_STUDIO_URL` (set them in the repository secrets/variables
+   referenced by the workflow, separately from Vercel). The normal public
+   Web client reads published content anonymously; a Viewer token for Draft
+   Mode is not a substitute for public dataset visibility.
+4. Leave optional `E2E_*_PATH` values unset or blank in
+   `web/e2e/.env.e2e` and GitHub Actions until those routes exist. Keep
+   `E2E_HOME_PATH=/`. Blog, author, taxonomy, search and secondary-locale
+   content are not required for the initial smoke run.
+5. Stop any Web server on port 3000. From the repository root, install
+   Chromium and Firefox; run the real CMS smoke suite on a fresh non-fixture
+   production build (especially after visual initialization):
+
+   ```bash
+   pnpm --dir web exec playwright install --with-deps chromium firefox
+   PROTI_VISUAL_FIXTURES=0 pnpm --dir web build
+   PROTI_VISUAL_FIXTURES=0 PLAYWRIGHT_SKIP_WEBSERVER=0 \
+     PLAYWRIGHT_BASE_URL=http://localhost:3000 \
+     PLAYWRIGHT_WEB_SERVER_COMMAND='pnpm exec next start -p 3000' \
+     E2E_HOME_PATH=/ pnpm --dir web test:e2e:smoke
+   ```
+
+   The current smoke suite runs 24 tests across four browser configurations
+   for a homepage-only site. Expect all to pass. Fixture visual initialization
+   is separate: its normal build-mode/viewport skips are expected, and passing
+   it does not prove that `/` resolves.
+
+**Troubleshooting HTTP 404:** `/api/health` can return 200 while `/` returns 404. If homepage and CSP browser tests all fail at their initial homepage
+request, fix Site/domain/locale/publication or CI project/dataset alignment
+first. Do not disable CSP or skip homepage tests. If local smoke passes but
+CI fails, compare the Actions build/test environment against the same
+project/dataset and URL; the workflow does not receive your ignored local
+dotenv files. Rerun the failed GitHub Actions job after resolving the issue.
+
+See [Testing](TESTING.md) and [CI branch protection](CI_BRANCH_PROTECTION.md).
 
 ## Generated configuration
 

@@ -13,12 +13,47 @@ import {
 } from "./test-helpers.mjs";
 
 const INIT_SCRIPT = new URL("./proti-init.mjs", import.meta.url);
+const PACKAGE_MANIFESTS = [
+  "package.json",
+  "web/package.json",
+  "studio/package.json",
+];
+
+async function setPackageVersions(repo, versions) {
+  for (const [index, relativePath] of PACKAGE_MANIFESTS.entries()) {
+    const file = path.join(repo, relativePath);
+    const pkg = JSON.parse(await fs.readFile(file, "utf8"));
+    pkg.version = versions[index];
+    await fs.writeFile(file, `${JSON.stringify(pkg, null, 2)}\n`);
+  }
+}
+
+async function assertPackageVersions(repo, expected) {
+  const versions = await Promise.all(
+    PACKAGE_MANIFESTS.map(
+      async (file) =>
+        JSON.parse(await fs.readFile(path.join(repo, file), "utf8")).version,
+    ),
+  );
+  assert.deepEqual(versions, expected);
+}
 
 test("fresh clone uses generic defaults and language-region locales", async () => {
   const repo = await createTempRepo();
 
   try {
     await copyScript(INIT_SCRIPT, repo, "proti-init.mjs");
+    await setPackageVersions(repo, ["0.9.1", "0.9.1", "0.9.1"]);
+    const webManifestPath = path.join(repo, "web", "package.json");
+    const webManifest = JSON.parse(await fs.readFile(webManifestPath, "utf8"));
+    webManifest.dependencies = { "fixture-package": "^1.2.3" };
+    await fs.writeFile(
+      webManifestPath,
+      `${JSON.stringify(webManifest, null, 2)}\n`,
+    );
+    const lockfilePath = path.join(repo, "pnpm-lock.yaml");
+    const lockfile = "lockfileVersion: '9.0'\n";
+    await fs.writeFile(lockfilePath, lockfile);
 
     const result = await runNode({
       cwd: repo,
@@ -93,6 +128,27 @@ test("fresh clone uses generic defaults and language-region locales", async () =
       result.stdout,
       /vote deduplication warning is an expected advisory/,
     );
+    assert.match(result.stdout, /Routing > Domains including localhost/);
+    assert.match(
+      result.stdout,
+      /Routing > Homepage enabled.*exact default locale/,
+    );
+    assert.match(result.stdout, /Smoke Site domain \/ Smoke homepage warnings/);
+    assert.match(
+      result.stdout,
+      /playwright install --with-deps chromium firefox/,
+    );
+    assert.match(
+      result.stdout,
+      /Fixture visuals do not verify published Sanity content/,
+    );
+    assert.match(result.stdout, /PROTI_VISUAL_FIXTURES=0 pnpm --dir web build/);
+    assert.match(
+      result.stdout,
+      /E2E_HOME_PATH=\/ pnpm --dir web test:e2e:smoke/,
+    );
+    assert.match(result.stdout, /Leave optional E2E_\*_PATH entries unset/);
+    assert.match(result.stdout, /GitHub Actions secrets\/variables/);
     assert.equal(gitIn(repo, "check-ignore", "--", ".env.local"), ".env.local");
 
     const config = JSON.parse(
@@ -102,6 +158,16 @@ test("fresh clone uses generic defaults and language-region locales", async () =
     assert.equal(config.projectName, "Proti Site");
 
     assert.equal(config.packageName, "proti-site");
+    await assertPackageVersions(repo, ["0.0.1", "0.0.1", "0.0.1"]);
+    assert.deepEqual(
+      JSON.parse(await fs.readFile(webManifestPath, "utf8")).dependencies,
+      webManifest.dependencies,
+    );
+    assert.equal(await fs.readFile(lockfilePath, "utf8"), lockfile);
+    assert.match(
+      result.stdout,
+      /Initialized root, Web and Studio package versions to 0\.0\.1/,
+    );
 
     assert.equal(config.sanity.projectId, "test123");
 
@@ -474,6 +540,7 @@ test("rerunning the initializer reuses local values and preserves secrets", asyn
     const seedEnvPath = path.join(repo, ".env.local");
     const seedEnv = "# Keep this comment\nSANITY_API_SEED_TOKEN=seed-token\n";
     await fs.writeFile(seedEnvPath, seedEnv);
+    await setPackageVersions(repo, ["1.2.3", "2.3.4", "3.4.5"]);
 
     const second = await runNode({
       cwd: repo,
@@ -484,6 +551,11 @@ test("rerunning the initializer reuses local values and preserves secrets", asyn
     assert.equal(second.code, 0, second.stderr);
 
     assert.match(second.stdout, /Project name \[Acme\]/);
+    await assertPackageVersions(repo, ["1.2.3", "2.3.4", "3.4.5"]);
+    assert.doesNotMatch(
+      second.stdout,
+      /Initialized root, Web and Studio package versions/,
+    );
 
     assert.match(second.stdout, /Sanity project ID \[abc123\]/);
 
@@ -735,6 +807,7 @@ function gitIn(repo, ...args) {
 async function createStarterCloneFixture() {
   const repo = await createTempRepo();
   await copyScript(INIT_SCRIPT, repo, "proti-init.mjs");
+  await setPackageVersions(repo, ["0.9.1", "0.9.1", "0.9.1"]);
   gitIn(repo, "init", "--quiet", "--initial-branch=main");
   gitIn(
     repo,
@@ -1019,6 +1092,7 @@ test("explicit --new-project detaches a clean starter clone and clears inherited
       result.stdout,
       /Removed temporary original Git metadata backup/,
     );
+    await assertPackageVersions(repo, ["0.0.1", "0.0.1", "0.0.1"]);
     assert.deepEqual(await gitBackups(repo), [path.basename(olderBackup)]);
     assert.equal(
       await fs.readFile(path.join(olderBackup, "keep"), "utf8"),
@@ -1143,6 +1217,7 @@ test("an existing custom repository retains its history, remotes, and screenshot
       "git@github.com:example/independent-project.git",
     );
     assert.equal(await fs.readFile(screenshot, "utf8"), "inherited screenshot");
+    await assertPackageVersions(repo, ["0.9.1", "0.9.1", "0.9.1"]);
     const force = await runNode({
       cwd: repo,
       script: "scripts/proti-init.mjs",

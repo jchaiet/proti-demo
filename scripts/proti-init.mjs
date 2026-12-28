@@ -285,10 +285,11 @@ async function readScriptedAnswers() {
   return input.split(/\r?\n/);
 }
 
-async function updatePackageName(filePath, name) {
+async function updatePackageManifest(filePath, name, initialVersion) {
   if (!(await fileExists(filePath))) return;
   const pkg = JSON.parse(await fs.readFile(filePath, "utf8"));
   pkg.name = name;
+  if (initialVersion !== undefined) pkg.version = initialVersion;
   await fs.writeFile(filePath, `${JSON.stringify(pkg, null, 2)}\n`);
 }
 
@@ -809,14 +810,24 @@ try {
     "Production Sanity Presentation URL (configure after deployment if blank)",
   );
 
-  await updatePackageName(path.join(ROOT, "package.json"), packageName);
-  await updatePackageName(
+  // A fresh project starts its own release history. Never reset versions
+  // on reruns or when initializing an existing independent repository.
+  const initialVersion =
+    gitPlan.mode === "preserve-repository" ? undefined : "0.0.1";
+  await updatePackageManifest(
+    path.join(ROOT, "package.json"),
+    packageName,
+    initialVersion,
+  );
+  await updatePackageManifest(
     path.join(ROOT, "web", "package.json"),
     `${packageName}-web`,
+    initialVersion,
   );
-  await updatePackageName(
+  await updatePackageManifest(
     path.join(ROOT, "studio", "package.json"),
     `${packageName}-studio`,
+    initialVersion,
   );
 
   const { freshRepository, backup } = await setupProjectGit(gitPlan);
@@ -863,6 +874,11 @@ try {
     );
   }
   console.log("✓ Updated package names where package.json files exist");
+  if (initialVersion) {
+    console.log(
+      `✓ Initialized root, Web and Studio package versions to ${initialVersion}`,
+    );
+  }
   console.log("\nNext:");
   console.log("  1. Install dependencies: pnpm install --frozen-lockfile");
   console.log("  2. Create Sanity API tokens (Manage > API > Tokens):");
@@ -900,16 +916,38 @@ try {
   );
   console.log("     Site-only alternative: pnpm proti:seed");
   console.log(
-    "  7. Check the published Site and Sanity connection: pnpm proti:check",
+    "  7. In Studio, publish the Site with Routing > Domains including localhost (hostname only); keep the production canonical domain unchanged.",
+  );
+  console.log(
+    "     Publish a Page with Routing > Homepage enabled, referencing that Site and its exact default locale. Only a homepage is required for default smoke tests.",
+  );
+  console.log(
+    "     Run pnpm proti:check and resolve Smoke Site domain / Smoke homepage warnings before running CI.",
   );
   console.log(
     "  8. Start Studio and Web: pnpm dev:studio / pnpm dev:web (separate terminals)",
   );
   console.log(
-    "  9. Install Playwright Chromium; run pnpm proti:visual:init and review screenshots.",
+    "  9. Stop any Web server on port 3000. Install both browsers: pnpm --dir web exec playwright install --with-deps chromium firefox",
   );
   console.log(
-    "  10. After deploying Web: pnpm proti:configure:production, then redeploy Studio. Configure the signed Sanity webhook (docs/DEPLOYMENT.md).\n",
+    "     Run pnpm proti:visual:init, review and commit screenshots. Fixture visuals do not verify published Sanity content.",
+  );
+  console.log(
+    "  10. Before the first push/PR, verify real published content with a separate normal production build:",
+  );
+  console.log("      PROTI_VISUAL_FIXTURES=0 pnpm --dir web build");
+  console.log(
+    "      PROTI_VISUAL_FIXTURES=0 PLAYWRIGHT_SKIP_WEBSERVER=0 PLAYWRIGHT_BASE_URL=http://localhost:3000 PLAYWRIGHT_WEB_SERVER_COMMAND='pnpm exec next start -p 3000' E2E_HOME_PATH=/ pnpm --dir web test:e2e:smoke",
+  );
+  console.log(
+    "      Leave optional E2E_*_PATH entries unset until those pages exist. HTTP 404 on / means the required published homepage is not resolving; see docs/PROJECT_INITIALIZATION.md#7-verify-ci-smoke-tests.",
+  );
+  console.log(
+    "      Configure GitHub Actions secrets/variables for this project's Sanity project/dataset (separate from Vercel). See docs/CI_BRANCH_PROTECTION.md.",
+  );
+  console.log(
+    "  11. After deploying Web: pnpm proti:configure:production, then redeploy Studio. Configure the signed Sanity webhook (docs/DEPLOYMENT.md).\n",
   );
 } finally {
   rl?.close();
