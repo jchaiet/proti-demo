@@ -191,7 +191,7 @@ Commit the new tarball, updated `web/package.json`, and `pnpm-lock.yaml` togethe
 
 ## Independent-project prerequisites
 
-GitHub Actions secrets/variables are set **per repository**, not inherited from the demo or Vercel. The published Sanity Site must include `localhost` and a published homepage for CI smoke/visual tests. New projects should run `pnpm proti:visual:init` once and commit **their own** desktop/mobile baselines before requiring visual CI. The Studio job must not pass `SANITY_STUDIO_PREVIEW_URL=http://localhost:3000` in CI; the tracked `studio/.env.production` controls Production Presentation.
+GitHub Actions secrets/variables are set **per repository**, not inherited from the demo or Vercel. The published Sanity Site must include `localhost` and a published default-locale homepage for smoke tests. Fixture visuals do not need CMS pages. See [the smoke checklist](PROJECT_INITIALIZATION.md#7-verify-ci-smoke-tests) and run local smoke before pushing. A homepage-only project is sufficient; leave optional route variables blank. New projects should run `pnpm proti:visual:init` once and commit **their own** desktop/mobile baselines before requiring visual CI. The Studio job must not pass `SANITY_STUDIO_PREVIEW_URL=http://localhost:3000` in CI; the tracked `studio/.env.production` controls Production Presentation.
 
 Source checkout safety is protected by `git config --local proti.sourceRepository true` and the guarded `proti:init --new-project` flow; source and independent sites must retain separate Git histories.
 

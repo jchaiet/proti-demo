@@ -20,7 +20,7 @@ pnpm proti:check
 | Studio                    | Shared project/dataset/title; development and production Presentation URLs align with mode files                                         |
 | Studio deployment hygiene | Warns when public mode files are Git-ignored or CI overrides the production URL with localhost                                           |
 | Site                      | Reachable published Site in the configured Sanity dataset, key, domain/canonical, default and supported locales                          |
-| Localhost                 | Warns if development Web URL uses localhost but configured Site domains omit localhost                                                   |
+| Smoke readiness           | Warns if localhost is missing from the published Site or if the Site lacks a published default-locale homepage                           |
 | Visual                    | Warns if project-specific Chromium desktop/mobile baselines are absent                                                                   |
 
 **Source repository:** From the maintained original `proti-demo` checkout, set once:
@@ -36,12 +36,13 @@ This is a per-checkout `.git/config` setting, **not** a tracked exception or per
 A configured independent project with no warnings prints `Proti is ready.` It can also report readiness **with warnings** for optional or not-yet-deployed pieces and intentional integration advisories, even when all required settings are valid. Examples:
 
 - No production HTTPS Presentation URL yet: deploy Web, then use `pnpm proti:configure:production --url=https://...` and redeploy Studio.
-- Missing visual baselines: seed/publish homepage, run `pnpm proti:visual:init`, review/commit screenshots.
+- Missing visual baselines: run `pnpm proti:visual:init`, review/commit screenshots. Fixture baselines do not require published CMS pages.
 - Missing operational read/write token or webhook secret: configure features that require those operations; do not expose secrets.
 - **Poll origins:** If Polls are enabled, set `POLL_ALLOWED_ORIGINS=http://localhost:3000` in `web/.env.local` (or your actual local Web origin); set exact public HTTPS Web origins, comma-separated, in Vercel. See [Configure Poll allowed origins](PROJECT_INITIALIZATION.md#configure-poll-allowed-origins-optional).
 - **Poll vote deduplication:** Expected advisory even when Polls are fully configured. No additional environment variable or service is needed. The current signed cookies and bounded receipts do not ensure one vote per person; see [Poll vote integrity](POLL_VOTE_INTEGRITY.md).
 - Source Site domains differ from published Site metadata: check intentional drift and keep routing consistent.
-- `localhost` missing: add it to **both** local config and published Site Routing for CI/local host resolution.
+- **Development hostname / Smoke Site domain:** Add `localhost` to **both** local config and published Site Routing for default CI/local host resolution.
+- **Smoke homepage:** Publish a Page with Homepage enabled, the correct Site, and the Site's default locale (or seed starter content). Resolve both Smoke warnings before running the [CMS smoke suite](PROJECT_INITIALIZATION.md#7-verify-ci-smoke-tests).
 - CI process sets a legacy `SANITY_STUDIO_PREVIEW_URL`: remove that environment override from the Studio job.
 
 A missing published Site, Sanity connectivity/authentication failures, invalid or mismatched project configuration, or material environment mismatch are errors. The checker doesn't create CMS content; seed first with `pnpm proti:seed` or `pnpm proti:seed --starter-content`.

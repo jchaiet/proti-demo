@@ -63,7 +63,7 @@ async function createFixture() {
   ]) {
     await fs.writeFile(
       path.join(repo, dir, "package.json"),
-      JSON.stringify({ name, private: true }, null, 2) + "\n",
+      JSON.stringify({ name, version: "0.9.1", private: true }, null, 2) + "\n",
     );
   }
 
@@ -199,6 +199,21 @@ async function startMockSanity() {
           json(response, { references, resolved });
           return;
         }
+        if (query.includes('"defaultHomepageId"')) {
+          const homepage = [...documents.values()].find(
+            (doc) =>
+              doc._type === "page" &&
+              doc.site?._ref === SITE_ID &&
+              doc.locale === site?.defaultLocale &&
+              doc.isHomepage === true &&
+              !doc._id.startsWith("drafts."),
+          );
+          json(
+            response,
+            site && { ...site, defaultHomepageId: homepage?._id ?? null },
+          );
+          return;
+        }
         json(response, site);
         return;
       }
@@ -332,6 +347,16 @@ test(
       });
       assert.equal(init.code, 0, init.stderr);
       assert.match(init.stdout, /Initialized independent Git repository/);
+      for (const file of [
+        "package.json",
+        "web/package.json",
+        "studio/package.json",
+      ]) {
+        assert.equal(
+          JSON.parse(await fs.readFile(path.join(repo, file), "utf8")).version,
+          "0.0.1",
+        );
+      }
       assert.equal(git(repo, "remote", "-v"), "");
       assert.equal(
         git(repo, "rev-list", "--count", "--all"),

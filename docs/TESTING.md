@@ -83,7 +83,9 @@ The offline DX suite checks credential-reading server module guards, CLI destina
 **Smoke** checks published pages via the real Site resolver and needs configured
 Sanity content. It uses `http://localhost:3000`, since hostname matching means
 `127.0.0.1` may not resolve the same Site. Build with
-`PROTI_VISUAL_FIXTURES=0`. Smoke also tests that fixture routes are not public.
+`PROTI_VISUAL_FIXTURES=0`. A homepage-only project is supported. See the
+[published Site/homepage checklist](PROJECT_INITIALIZATION.md#7-verify-ci-smoke-tests).
+Fixture route gating is tested separately by fixture specs when fixtures are disabled.
 
 **Visual** checks version-controlled component fixture routes. It uses real
 Proti/Mino UI rendering but no live CMS content; build with
@@ -106,10 +108,12 @@ pnpm --dir web test:run
 pnpm --dir web typecheck
 pnpm --dir web lint
 
-# CMS-backed smoke / route gating
+# CMS-backed smoke (stop any server on port 3000 first)
 PROTI_VISUAL_FIXTURES=0 pnpm --dir web build
 PROTI_VISUAL_FIXTURES=0 PLAYWRIGHT_SKIP_WEBSERVER=0 \
-pnpm --dir web test:e2e:smoke
+PLAYWRIGHT_BASE_URL=http://localhost:3000 \
+PLAYWRIGHT_WEB_SERVER_COMMAND='pnpm exec next start -p 3000' \
+E2E_HOME_PATH=/ pnpm --dir web test:e2e:smoke
 
 # Fixture visual regression (rebuild first)
 PROTI_VISUAL_FIXTURES=1 pnpm --dir web build

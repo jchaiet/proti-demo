@@ -9,6 +9,14 @@ For implementation details see [Architecture](ARCHITECTURE.md), [Components / Mi
 
 ## Prerequisites
 
+Check the installed tools before cloning or initializing:
+
+```bash
+node --version
+pnpm --version
+git --version
+```
+
 - Node **24.19.0** and pnpm **10.34.1** (the versions used by the starter's validated setup), plus Git.
 - The versioned Mino UI package archive referenced by `web/package.json` (`file:mino-ui-0.0.6.tgz` in the v0.7.0 release); it must be present in `web/` for install and CI. Do not replace it with an unrelated published package.
 - An existing Sanity project and dataset, or permission to create them in Sanity. Proti does **not** provision Sanity accounts, projects, or API tokens.
@@ -44,6 +52,8 @@ The published Site's Routing `domains` must include `localhost` for `http://loca
 
 ### 1. Initialize the new checkout
 
+Use the [complete project initialization guide](PROJECT_INITIALIZATION.md#before-you-begin) for the prerequisites, [environment variable matrix](PROJECT_INITIALIZATION.md#environment-variable-matrix), [first-push commands](PROJECT_INITIALIZATION.md#8-first-push-to-your-independent-github-repository) and [completion checklist](PROJECT_INITIALIZATION.md#9-setup-completion-checklist). The terminal initializer also prints the ordered setup steps with expected results.
+
 ```bash
 git clone https://github.com/jchaiet/proti-demo.git my-proti-site
 cd my-proti-site
@@ -52,7 +62,7 @@ pnpm proti:init --new-project
 
 Run initialization **before other edits**. It requires a clean clone with the expected starter remote and the exact typed confirmation `RESET GIT HISTORY`. Clones with stashes or local-only Git history are refused. It creates a new independent repository with no remote, temporarily retains the old Git metadata for rollback, and deletes that temporary backup on success. The reset permanently discards the old local history. Set your own project remote afterward. Never use this command to reset the maintained `proti-demo` repository.
 
-The initializer collects project identity, Sanity project/dataset, Studio/Web URLs, Site domains/canonical domain, and locale configuration. It writes `proti.config.json`, a root CLI `.env.local`, Web/Studio local environment files, mode-specific Studio Presentation URLs, and project-specific package names. It also removes inherited demo visual screenshots on first initialization. For an _already initialized independent site_, running `pnpm proti:init` again updates only managed environment keys: custom Form/Poll integration variables and comments remain intact. Never rerun with `--new-project` on an initialized site.
+The initializer collects project identity, Sanity project/dataset, Studio/Web URLs, Site domains/canonical domain, and locale configuration. It writes `proti.config.json`, a root CLI `.env.local`, Web/Studio local environment files, mode-specific Studio Presentation URLs, and project-specific package names. Fresh independent Git repositories start at package version `0.0.1` in all three manifests without changing dependencies. Existing repositories and reruns retain their package versions. It also removes inherited demo visual screenshots on first initialization. For an _already initialized independent site_, running `pnpm proti:init` again updates only managed environment keys: custom Form/Poll integration variables and comments remain intact. Never rerun with `--new-project` on an initialized site.
 
 ### 2. Install and add secrets
 
@@ -88,34 +98,42 @@ Before seeding, run the new site's offline configuration check (`pnpm proti:env:
 
 ### 3. Seed and publish the starting Site
 
+For a new project, the recommended seed creates the Site and minimal Home/Header/Footer/Navigation:
+
 ```bash
-pnpm proti:seed                    # Site only
-# or
-pnpm proti:seed --starter-content  # Site + minimal Home/Header/Footer/Navigation
+pnpm proti:seed --starter-content
+pnpm dev:studio
 ```
 
-Seeding is idempotent and does not replace existing authored content. Confirm in Studio that the Site, homepage and any navigation needed for your first route are **published**; Site → Routing should include `localhost` and your intended production hostname, with the public hostname selected as canonical.
+Seeding is idempotent and does not replace existing authored content. Alternatively, `pnpm proti:seed` creates only the Site; you must create its homepage before smoke tests. Open Studio and confirm that the Site, homepage and any needed navigation are **published**; Site → Routing should include `localhost` and your intended production hostname, with the public hostname selected as canonical when known.
 
 ### 4. Validate and run locally
 
+With Studio running, open another terminal at the repository root:
+
 ```bash
-pnpm proti:env:check
 pnpm proti:check
-pnpm verify:quick
-pnpm dev:studio
-# in a second terminal: pnpm dev:web
+pnpm dev:web
 ```
+
+Resolve errors and both Smoke readiness warnings, then verify the published homepage at `http://localhost:3000/`. Stop the Web dev server with Ctrl+C before browser tests; Studio may remain running.
 
 If you need a failed check explained, use [Environment Preflight](ENVIRONMENT_PREFLIGHT.md) or [Project Check](PROTI_CHECK.md). **Do not** run `--mode=ci` locally expecting it to read `web/.env.local`: CI mode requires exported Web environment variables.
 
-### 5. Generate project-owned fixture screenshots
+### 5. Generate project-owned fixture screenshots and verify smoke
 
 ```bash
-pnpm --dir web exec playwright install chromium
+pnpm --dir web exec playwright install --with-deps chromium firefox
 pnpm proti:visual:init
 ```
 
-This builds Web with the guarded **version-controlled, CMS-independent** fixture routes, captures Chromium desktop/mobile screenshots, and refuses to overwrite existing PNGs unless `--force` is explicitly passed. Review and commit the generated screenshots. The normal production build **must not** expose `/visual-fixtures/*` routes. See [Visual CI](VISUAL_CI.md).
+This builds Web with the guarded **version-controlled, CMS-independent** fixture routes, captures Chromium desktop/mobile screenshots, and refuses to overwrite existing PNGs unless `--force` is explicitly passed. Review and commit the generated screenshots. Fixture visuals do not validate live Sanity content.
+
+Before pushing, run quick checks and CMS-backed smoke tests on a **separate normal production build**. Follow the [smoke commands and expected results](PROJECT_INITIALIZATION.md#7-verify-ci-smoke-tests). Never expose `/visual-fixtures/*` in production. See [Visual CI](VISUAL_CI.md).
+
+### 6. Publish the independent project
+
+Follow the [first-push instructions](PROJECT_INITIALIZATION.md#8-first-push-to-your-independent-github-repository) and [setup completion checklist](PROJECT_INITIALIZATION.md#9-setup-completion-checklist). Configure GitHub Actions and Web hosting separately; never commit local credentials.
 
 ## Day-to-day developer workflow
 

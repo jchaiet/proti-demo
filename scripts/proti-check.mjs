@@ -277,7 +277,7 @@ async function checkSanitySite({ config, webEnv }) {
   let response;
 
   try {
-    const url = `${getSanityApiBaseUrl(projectId, token)}/v${API_VERSION}/data/query/${dataset}`;
+    const url = `${getSanityApiBaseUrl(projectId, token)}/v${API_VERSION}/data/query/${dataset}?perspective=published`;
     response = await fetch(url, {
       method: "POST",
       redirect: "error",
@@ -290,7 +290,13 @@ async function checkSanitySite({ config, webEnv }) {
           domains,
           canonicalDomain,
           defaultLocale,
-          locales[]{code, label}
+          locales[]{code, label},
+          "defaultHomepageId": *[
+            _type == "page" &&
+            site._ref == ^._id &&
+            locale == ^.defaultLocale &&
+            isHomepage == true
+          ][0]._id
         }`,
         params: {
           id: documentId,
@@ -379,6 +385,26 @@ async function checkSanitySite({ config, webEnv }) {
     warn(
       "Site domains",
       `Sanity: ${normalizeList(site.domains ?? []).join(", ") || "(none)"}; config: ${normalizeList(config.site.domains).join(", ")}.`,
+    );
+  }
+
+  // CI uses localhost, regardless of the configured Presentation origin.
+  // Check the actual published domains, not just the local configuration.
+  if (Array.isArray(site.domains) && site.domains.includes("localhost")) {
+    pass("Smoke Site domain", "Published Site includes localhost.");
+  } else {
+    warn(
+      "Smoke Site domain",
+      'Published Site Routing > Domains must include "localhost" (hostname only) for default CI smoke tests. Keep the production canonical domain unchanged and publish the Site.',
+    );
+  }
+
+  if (site.defaultHomepageId) {
+    pass("Smoke homepage", `Published homepage for ${site.defaultLocale}.`);
+  } else {
+    warn(
+      "Smoke homepage",
+      'No published homepage for this Site and its default locale. Run "pnpm proti:seed --starter-content" or publish a Page with Routing > Homepage enabled and the correct Site and Locale before smoke tests.',
     );
   }
 

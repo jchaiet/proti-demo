@@ -286,7 +286,11 @@ function runCheck({ repo, baseUrl, environmentOverrides = {} }) {
   });
 }
 
-async function startSanity({ site, status = 200 } = {}) {
+async function startSanity({
+  site,
+  status = 200,
+  defaultHomepageId = "home-en",
+} = {}) {
   const requests = [];
 
   const server = http.createServer(async (request, response) => {
@@ -321,6 +325,7 @@ async function startSanity({ site, status = 200 } = {}) {
                       domains: ["localhost", "example.com"],
                       canonicalDomain: "localhost",
                       defaultLocale: "en-us",
+                      defaultHomepageId,
                       locales: [
                         {
                           code: "en-us",
@@ -332,7 +337,7 @@ async function startSanity({ site, status = 200 } = {}) {
                         },
                       ],
                     }
-                  : site,
+                  : site && { defaultHomepageId, ...site },
             }
           : {
               error: {
@@ -390,6 +395,19 @@ test("healthy setup passes", async () => {
     assert.match(result.stdout, /✓ Sanity Site — site-acme/);
 
     assert.match(result.stdout, /✓ Default locale — en-us/);
+    assert.match(
+      result.stdout,
+      /✓ Smoke Site domain — Published Site includes localhost/,
+    );
+    assert.match(
+      result.stdout,
+      /✓ Smoke homepage — Published homepage for en-us/,
+    );
+    const request = sanity.requests[0];
+    assert.match(request.url, /[?]perspective=published$/);
+    assert.match(request.body.query, /site\._ref == \^\._id/);
+    assert.match(request.body.query, /locale == \^\.defaultLocale/);
+    assert.match(request.body.query, /isHomepage == true/);
 
     assert.match(result.stdout, /✓ Supported locales — en-us, es-us/);
 
@@ -434,6 +452,54 @@ test("warns when localhost is missing from development Site routing", async () =
     assert.equal(result.code, 0, result.stderr + "\n" + result.stdout);
     assert.match(result.stdout, /! Development hostname/);
     assert.match(result.stdout, /published Sanity Site Routing settings/);
+  } finally {
+    await sanity.close();
+    await removeRepo(repo);
+  }
+});
+
+test("warns when published Site omits localhost even if local config includes it", async () => {
+  const { repo } = await createRepo();
+  const sanity = await startSanity({
+    site: {
+      _id: "site-acme",
+      name: "Acme Health",
+      key: "acme",
+      domains: ["example.com"],
+      canonicalDomain: "example.com",
+      defaultLocale: "en-us",
+      locales: [
+        { code: "en-us", label: "English (US)" },
+        { code: "es-us", label: "Spanish (US)" },
+      ],
+    },
+  });
+  try {
+    const configPath = path.join(repo, "proti.config.json");
+    const config = JSON.parse(await fs.readFile(configPath, "utf8"));
+    config.site.canonicalDomain = "example.com";
+    await fs.writeFile(configPath, JSON.stringify(config, null, 2) + "\n");
+    const result = await runCheck({ repo, baseUrl: sanity.baseUrl });
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /! Smoke Site domain.*localhost/);
+    assert.match(result.stdout, /✓ Smoke homepage/);
+  } finally {
+    await sanity.close();
+    await removeRepo(repo);
+  }
+});
+
+test("missing published default-locale homepage warns without blocking site-only setup", async () => {
+  const { repo } = await createRepo();
+  const sanity = await startSanity({ defaultHomepageId: null });
+  try {
+    const result = await runCheck({ repo, baseUrl: sanity.baseUrl });
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(
+      result.stdout,
+      /! Smoke homepage.*pnpm proti:seed --starter-content/,
+    );
+    assert.match(result.stdout, /Proti is ready with 1 warning/);
   } finally {
     await sanity.close();
     await removeRepo(repo);
