@@ -2,6 +2,27 @@
 
 All notable Proti baseline changes are recorded here.
 
+## v0.9.2 — Developer Onboarding & Repository Maintenance
+
+### Improved
+
+- Make independent-project initialization easier to follow with numbered, bulleted, color-coded terminal instructions, practical provider setup guidance, and an acceptance checklist. Honor `NO_COLOR` and non-interactive output.
+- Remove the inherited demo production URL default; explain the dedicated CLI-only Sanity seed token, separate preview/Poll tokens, signing secrets, exact Poll origins, and local versus deployed configuration.
+- Start freshly initialized independent repositories at version `0.0.1` without modifying dependency declarations; retain existing project versions on reinitialization. Remove temporary Git rollback metadata after a successful independent initialization.
+- Clarify the distinction between published-content smoke tests and deterministic fixture screenshots, including homepage-only setup and CI configuration.
+
+### Fixed / Maintenance
+
+- Align Web visual compare/update commands, visual CI and verification tooling with the six maintained deterministic fixture specs. Remove obsolete CMS-dependent screenshot tests, their orphaned readiness tooling, and 12 legacy PNGs; retain all 37 fixture baselines, live CMS smoke, accessibility and Grid layout coverage.
+- Correct Lighthouse summary/artifact paths; keep generated reports outside version control. Remove stale audit output, consolidate duplicate documentation and correct the Forms webhook guide filename.
+- Confirm local credential files are ignored; extend repository-wide private-key ignore patterns.
+- Consolidate developer documentation and archive starter-specific records. Confirmed new-project initialization writes a project-owned README/changelog and excludes inherited release history.
+
+### Compatibility / Verification
+
+- No new runtime infrastructure, content migration, dependency upgrade, or public API change is introduced by this maintenance batch. Mino UI remains independently versioned at 0.0.6.
+- Local `pnpm verify:all` passed after cleanup (developer-reported); final release-commit regression, frozen-lockfile install, CI and deployed acceptance remain required. See [v0.9.2 release notes](docs/releases/v0.9.2.md).
+
 ## v0.9.1 — Production Hardening & Architecture Simplification
 
 - Consolidate shared routing, URL, SEO and Studio validation helpers while preserving site/locale and preview boundaries.
@@ -15,7 +36,7 @@ All notable Proti baseline changes are recorded here.
 
 - Upgrade the pinned Next.js and ESLint configuration and Lighthouse tooling; retain targeted dependency security overrides.
 - Restore optional No Link authoring and rendering while retaining required navigation/CTA destination validation.
-- See [v0.8.1 release notes](docs/releases/v0.8.1.md) for the dependency details and [release checklist](docs/RELEASE_CHECKLIST.md) for pending release verification.
+- See [v0.8.1 release notes](docs/releases/v0.8.1.md) for the dependency details and [release checklist](docs/DEPLOYMENT_CHECKLIST.md) for pending release verification.
 
 ## v0.8.0 — Reusable Content Workflows & Studio Authoring
 

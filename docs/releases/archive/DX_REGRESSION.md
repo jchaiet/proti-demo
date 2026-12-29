@@ -1,3 +1,5 @@
+> Historical starter development record. For current operational instructions, use the active guides in the parent documentation directory.
+
 # Developer Experience Regression — Proti v0.6.0
 
 This is the final Developer Experience (DX) verification before the v0.6.0 release regression. The automated tests exercise **temporary, disposable projects**; they never initialize the working starter repository, contact Sanity, publish content, deploy, or update visual snapshots.
@@ -28,7 +30,7 @@ The suite uses Node's built-in test runner and Git, with no third-party package 
 
 Automated tests **do not** establish that a real `pnpm install --frozen-lockfile`, remote Sanity connection, production build, or deployed preview works. These must be checked in a clean, independent checkout before release:
 
-1. Follow [Getting Started](GETTING_STARTED.md) from a fresh clone. Check Node/pnpm versions, available Mino UI package archive, and a matching lockfile. Do **not** run `proti:init --new-project` in the maintained starter repository.
+1. Follow [Getting Started](../../GETTING_STARTED.md) from a fresh clone. Check Node/pnpm versions, available Mino UI package archive, and a matching lockfile. Do **not** run `proti:init --new-project` in the maintained starter repository.
 2. Initialize the clean clone _before_ the install, then run `pnpm install --frozen-lockfile` and confirm Web and Studio dependencies install successfully.
 3. Configure your test Sanity project/dataset and tokens. Use `pnpm proti:env:check` for offline validation, then `pnpm proti:check` for live connectivity.
 4. Run `pnpm build:web:checked`, `pnpm build:studio:checked`, and `pnpm verify:quick`.
@@ -40,9 +42,9 @@ Before the final release, record any environment-specific limitations or skipped
 
 ## What a failure means
 
-- **Init fails before writing files:** The local checkout may be protected, unclean, or missing the required typed acknowledgement. Check [Project Initialization](PROJECT_INITIALIZATION.md).
-- **Offline preflight fails locally:** Use the default development mode, which loads local dotenv files. `--mode=ci` requires exported Web variables. Check [Environment Preflight](ENVIRONMENT_PREFLIGHT.md).
+- **Init fails before writing files:** The local checkout may be protected, unclean, or missing the required typed acknowledgement. Check [Project Initialization](../../PROJECT_INITIALIZATION.md).
+- **Offline preflight fails locally:** Use the default development mode, which loads local dotenv files. `--mode=ci` requires exported Web variables. Check [Environment Preflight](../../ENVIRONMENT_PREFLIGHT.md).
 - **Verification command references a missing script/spec:** The developer command plan has drifted from Web/Studio packages or the test layout. Fix the plan or restore the missing command; do not skip the test.
-- **Fixture or Lighthouse failures:** Diagnose the browser and budget reports using [Testing](TESTING.md). Only intentional, visually reviewed screenshot changes should update committed baselines.
+- **Fixture or Lighthouse failures:** Diagnose the browser and budget reports using [Testing](../../TESTING.md). Only intentional, visually reviewed screenshot changes should update committed baselines.
 
 After DX regression passes, proceed to the **v0.6.0 final regression and release checklist** in [Release Checklist](RELEASE_CHECKLIST.md).

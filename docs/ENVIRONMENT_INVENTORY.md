@@ -1,4 +1,4 @@
-# Environment and secret inventory — v0.9.0 / Batch 1C.5
+# Environment and secret inventory
 
 This inventory describes the current implementation, including credential isolation, server-only boundaries, integration authentication and configuration preflight through Batch 1C.5. It covers the Web and Studio source/configuration, repository scripts, E2E settings and available deployment documentation after Batch 1B. No credential values are needed. The live hosting dashboards, actual token roles, tracked dotenv files, Git ignore rules and CI workflow files were not available for this review; verify them in the maintained checkout and provider accounts before release.
 
@@ -53,7 +53,7 @@ CSP source lists are visible in HTTP headers. Do not put credential-bearing URLs
 | `FORM_WEBHOOK_DESTINATIONS` | Secret (whole JSON value)                | Feature; runtime     | Named destination keys, URLs, secrets, optional `siteIds`. Default destination is separate; unknown named key does not fall back.                                                        |
 | `FORM_ALLOWED_ORIGINS`      | Server configuration                     | Feature; runtime     | Exact comma-separated browser origins; production uses configured origins and/or trusted Vercel deployment origins. Local development has a same-origin fallback if none are configured. |
 
-See [Form webhook routing](FORMS_WEBOOK_ROUTING.md). Store the complete named destination JSON as a secret, not Studio data. Dotenv may quote JSON; provider UI values must contain JSON itself, without extra literal shell quotes. Redis is not required.
+See [Form webhook routing](FORMS_WEBHOOK_ROUTING.md). Store the complete named destination JSON as a secret, not Studio data. Dotenv may quote JSON; provider UI values must contain JSON itself, without extra literal shell quotes. Redis is not required.
 
 ## Web — Polls
 
@@ -66,7 +66,7 @@ Both status and vote handlers also need `SANITY_API_WRITE_TOKEN`. Without token 
 
 ### Retired rate-limit settings
 
-Batch 2A removed the unused Redis helpers and their settings from the supported configuration. See [Abuse prevention audit](ABUSE_PREVENTION_AUDIT.md) for the migration list. Neither endpoint has distributed rate limiting.
+Unused Redis helpers and their settings have been retired from the supported configuration. See [Abuse prevention](ABUSE_PREVENTION.md) for the migration list. Neither endpoint has distributed rate limiting.
 
 ## Studio — browser-visible build configuration
 
@@ -102,7 +102,6 @@ All entries in this table are noncredential tooling configuration. Keep test-onl
 | `E2E_TAXONOMY_PATH`             | Optional; tool                          | CMS-backed Taxonomy route.                                                                                                                                                                                                     |
 | `E2E_SEARCH_PATH`               | Optional; tool                          | CMS-backed Search route.                                                                                                                                                                                                       |
 | `E2E_SECONDARY_LOCALE_PATH`     | Optional; tool                          | CMS-backed translated route.                                                                                                                                                                                                   |
-| `NAVIGATION_VISUAL`             | Optional; tool                          | `1` enables opt-in navigation visual suite.                                                                                                                                                                                    |
 | `PROTI_PERF_PORT`               | Optional; tool                          | Performance runner port, default 3000.                                                                                                                                                                                         |
 | `PROTI_PERF_RUNS`               | Optional; tool                          | Default 3; CI requires 3, local runner validates 1–10.                                                                                                                                                                         |
 | `PROTI_PERF_PROFILE`            | Tool-generated                          | Performance runner sets `desktop`/`mobile` for Lighthouse collection.                                                                                                                                                          |
@@ -130,7 +129,7 @@ Run `pnpm proti:env:check` for offline structural checks, and `pnpm proti:check`
 
 Use the committed `web/.env.example` and `studio/.env.example` for application settings, not as a replacement for existing `.env.local` files. Tool-only variables belong in the invoking environment or the E2E configuration. The seed token belongs only in the CLI process environment.
 
-## Batch 1C follow-up
+## Deployment verification
 
 Credential isolation, server-only boundaries, integration authentication, CSP validation and the templates are implemented. Verify provider roles, deployed HTTPS/HSTS, CSP, Presentation, and signed revalidation/content freshness in the maintained deployment. The unused rate-limit helpers were removed in Batch 2A; broader Forms/Polls abuse controls remain Batch 2 work. Git ignore rules and CI workflow files were not available for inspection; verify that only templates and deliberately public mode-specific Studio files are tracked.
 

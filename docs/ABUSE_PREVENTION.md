@@ -1,6 +1,6 @@
-# Abuse prevention acceptance (v0.9.0 Batch 2E)
+# Abuse prevention and acceptance
 
-This is the consolidated release checklist for Forms, Polls, Search and CSP reports. It closes the local Batch 2 regression work; deployed hosting controls and capacity calibration remain separate acceptance tasks. No Redis, CAPTCHA, paid service, additional credential or schema migration is required.
+This guide describes the built-in controls and acceptance checks for Forms, Polls, Search and CSP reports. Hosting-level protection and capacity calibration are separate tasks. No mandatory Redis, CAPTCHA or paid service is required.
 
 ## Current controls and boundaries
 
@@ -63,3 +63,12 @@ The receiver defaults to 200; type `fail` to return 500 for authenticated reques
 ## Before production release
 
 Run the fixture-disabled production build and CMS-backed smoke checks in addition to `verify:all` (which leaves a fixture-enabled build). Keep the separate synthetic credential scan opt-in, rebuild with normal configuration afterwards, and never deploy either fixture or synthetic builds. Verify actual destination URLs/secrets, signing compatibility, Poll token permissions, trusted origins, Vercel ingress header behavior, edge rules (if enabled), and realistic traffic/cost/rejection rates. Do not load-test a live site with synthetic votes or submissions. Batch 3 will calibrate capacity, latency and caching; Batch 4 will address observability; Batch 5 is final deployed acceptance.
+
+## Older installations
+
+The unused Redis integrations were retired. Remove these settings from local configuration, CI and hosting **only if no custom consumer still needs them**:
+
+- `FORM_UPSTASH_REDIS_REST_URL`, `FORM_UPSTASH_REDIS_REST_TOKEN`, `FORM_RATE_LIMIT_SALT`, `FORM_TRUST_PROXY_HEADERS`, `FORM_CLIENT_IP_HEADER`.
+- `POLL_UPSTASH_REDIS_REST_URL`, `POLL_UPSTASH_REDIS_REST_TOKEN`, `POLL_RATE_LIMIT_SALT`, `POLL_TRUST_PROXY_HEADERS`.
+
+Keep working Forms destination/origin settings and Poll write token, visitor signing secret and origins. No Poll totals migration is needed. The offline preflight does not flag retired unused variables.

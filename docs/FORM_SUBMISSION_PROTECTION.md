@@ -1,4 +1,4 @@
-# Form submission protection (v0.9.0 Batch 2B)
+# Form submission protection
 
 ## Request pipeline
 
@@ -59,6 +59,6 @@ pnpm verify:all
 
 Use a configured test Form and a controlled webhook receiver. Verify success message/redirect, single-page and stepped conditional forms, autofill, retry after failure, and unchanged payload ID on retry versus a new ID for changed answers. Confirm the signed outbound body includes the ID, older clients still work, the trap is never forwarded, and a duplicate overlapping request does not trigger a second delivery in the same process. Verify strict receiver schemas and actual receiver deduplication independently. No live customer webhook or data is needed for unit tests. Poll behavior is unchanged in Batch 2B.
 
-### Local receiver (Batch 2E)
+### Local receiver
 
 Use `pnpm proti:forms:webhook` with the default loopback destination in development, and type `fail` or `ok` to exercise real signed delivery failures and recovery. The utility is not a persistent receiver or deduplication service. See [Abuse prevention acceptance](ABUSE_PREVENTION.md).

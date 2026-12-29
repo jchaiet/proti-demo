@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { createPlan, formatStep, main, runPlan } from "./proti-verify.mjs";
+import { VISUAL_FIXTURE_SPECS } from "./proti-visual-fixtures.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -67,7 +68,31 @@ test("fixture preset uses production build and only fixture-relevant Chromium te
   assert.ok(plan[1].args.includes("e2e/visual-navigation.spec.ts"));
   assert.ok(plan[1].args.includes("--project=chromium-desktop"));
   assert.ok(plan[1].args.includes("--project=chromium-mobile"));
-  assert.ok(!plan[1].args.includes("e2e/visual.spec.ts"));
+  assert.deepEqual(
+    plan[1].args.filter((arg) => arg.startsWith("e2e/")),
+    [
+      ...VISUAL_FIXTURE_SPECS,
+      "e2e/a11y-fixtures.spec.ts",
+      "e2e/grid-image-layout.spec.ts",
+    ],
+  );
+});
+
+test("Web visual commands and fixture verification share the approved spec list", () => {
+  const scripts = JSON.parse(
+    fs.readFileSync(path.join(root, "web/package.json"), "utf8"),
+  ).scripts;
+  assert.deepEqual(scripts["test:e2e:visual"].split(/\s+/), [
+    "playwright",
+    "test",
+    ...VISUAL_FIXTURE_SPECS,
+    "--project=chromium-desktop",
+    "--project=chromium-mobile",
+  ]);
+  assert.equal(
+    scripts["test:e2e:update"],
+    "pnpm run test:e2e:visual --update-snapshots",
+  );
 });
 
 test("all builds fixtures once and follows them with visual and performance checks", () => {

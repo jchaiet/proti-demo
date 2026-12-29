@@ -1,7 +1,7 @@
 # Developer commands (Proti)
 
 Run these shortcuts from the **monorepo root**. They orchestrate existing `pnpm`
-commands; they preserve the Web/Studio aliases and existing GitHub Actions. For a release, follow the [Release Checklist](RELEASE_CHECKLIST.md); the developer presets are only its automated checks.
+commands; they preserve the Web/Studio aliases and existing GitHub Actions. For a release, follow the [Deployment Checklist](DEPLOYMENT_CHECKLIST.md); the developer presets are only its automated checks.
 
 | Command                   | Runs                                                                                                                                                           | When to use                                    |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
@@ -14,7 +14,7 @@ commands; they preserve the Web/Studio aliases and existing GitHub Actions. For 
 
 The block wiring command checks registrations, CMS unions/mappers, renderers, and GROQ fragment inclusion without querying Sanity; it does not replace field-level mapping and UI tests. See [Components](COMPONENTS.md).
 
-The root `pnpm test:proti:dx` command checks new-project onboarding and the safety of these workflows using disposable projects (also included in `pnpm verify:quick`). See [DX Regression](DX_REGRESSION.md).
+The root `pnpm test:proti:dx` command checks new-project onboarding and the safety of these workflows using disposable projects (also included in `pnpm verify:quick`). See [Onboarding acceptance](TESTING.md#onboarding-acceptance).
 
 Preview any workflow without running programs:
 
@@ -45,8 +45,7 @@ production builds: **never deploy a build produced by `verify:fixtures`,
 
 The fixture test command explicitly selects maintained visual fixture specs,
 WCAG A/AA checks, and the delayed Grid image-layout regression test for
-Chromium desktop and mobile. It does not run the older CMS-backed
-`e2e/visual.spec.ts` snapshot suite. The visual checks only **compare** images;
+Chromium desktop and mobile. The visual checks only **compare** images;
 no shortcut invokes `--update-snapshots`. To approve a visual change, first
 review the diff and then update only the affected baselines intentionally.
 
@@ -84,10 +83,10 @@ For focused security work, run `pnpm test:proti:security`. See [Testing](TESTING
 
 ### Published performance samples
 
-After a normal production Web build and server start, run `node web/scripts/published-performance-baseline.mjs --base-url http://localhost:3000 --path / --json-out /tmp/proti-3a-published.json` from the root. Repeat `--path` for actual published pages. See [Performance baseline](PERFORMANCE_BASELINE.md) for the full collection sequence and limitations. This opt-in command is not a fixture budget or a load test.
+After a normal production Web build and server start, run `node web/scripts/published-performance-baseline.mjs --base-url http://localhost:3000 --path / --json-out /tmp/proti-published.json` from the root. Repeat `--path` for actual published pages. See [Performance guide](PERFORMANCE.md) for the full collection sequence and limitations. This opt-in command is not a fixture budget or a load test.
 
-### Batch 3C.5 cache regression
+### Cache regression
 
 `pnpm test:proti:cache` combines the anonymous HTTP policy tool tests and the focused Web cache, Search, SEO, preview and revalidation regression suites. `pnpm --dir web test:cache` runs the Web portion only. See [Combined cache acceptance](CACHE_REGRESSION.md).
 
-For initial-view image, font and stylesheet measurement, see [Asset delivery baseline](ASSET_DELIVERY_BASELINE.md). Lighthouse artifacts now live outside Playwright output; update any CI artifact upload path to `web/performance-results/lighthouse/`.
+For initial-view image, font and stylesheet measurement, see [Performance guide](PERFORMANCE.md). Lighthouse artifacts are retained outside Playwright output in `web/performance-results/lighthouse/`.

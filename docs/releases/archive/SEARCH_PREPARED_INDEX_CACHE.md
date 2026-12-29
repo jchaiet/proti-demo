@@ -1,3 +1,5 @@
+> Historical starter development record. For current operational instructions, use the active guides in the parent documentation directory.
+
 # 3F.3-B.2 — bounded prepared Search index cache
 
 ## Behavior

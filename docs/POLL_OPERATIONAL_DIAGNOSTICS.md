@@ -30,6 +30,7 @@ The logger has **no free-text fields**. It never receives submitted vote identif
 ## Investigating failures
 
 - `configuration_unavailable`: verify `POLL_VISITOR_SECRET` and `SANITY_API_WRITE_TOKEN` are configured. Do not print their values.
+- `origin_rejected`: verify the browser's Web origin exactly matches `POLL_ALLOWED_ORIGINS`. Use `http://localhost:3000` for ordinary local development and the actual public HTTPS Web origin(s) in production. See [Configure Poll allowed origins](PROJECT_INITIALIZATION.md#configure-poll-allowed-origins-optional).
 - `published_poll_missing`: ensure the requested option is published on a matching Page or Blog and uses the correct Site/Locale.
 - `published_poll_lookup_failed`: investigate Sanity connectivity and the published-content lookup.
 - `results_unavailable`: a signed prior-vote cookie exists but no usable totals were returned; do not display zero as a substitute.

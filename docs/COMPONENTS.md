@@ -48,7 +48,7 @@ Each visitor Filter Group specifies its title, single/multiple selection, allowe
 
 ## Mino UI versus Proti ownership
 
-Proti imports UI components using package subpaths such as `mino-ui/blocks/AccordionBlock`. Its Web dependencies declare the **versioned local Mino archive** (`web/mino-ui-0.0.6.tgz` as shipped in v0.7.0), and `web/src/app/globals.css` imports `mino-ui/tokens` before local overrides. A Mino package update must include the correctly versioned tarball, `web/package.json` and the **single root** `pnpm-lock.yaml` updates as needed, and both focused and visual regression tests.
+Proti imports UI components using package subpaths such as `mino-ui/blocks/AccordionBlock`. Its Web dependencies declare the **versioned local Mino archive** (the archive referenced by the Web manifest), and `web/src/app/globals.css` imports `mino-ui/tokens` before local overrides. A Mino package update must include the correctly versioned tarball, `web/package.json` and the **single root** `pnpm-lock.yaml` updates as needed, and both focused and visual regression tests.
 
 **Prefer Mino UI** for shared styling, layout and interaction fixes that should carry across sites. **Prefer Proti** for mapping Sanity field values, fallback handling, server-side data, and site-specific wrappers. For example, `web/src/components/BlockRenderer/Accordion.tsx` is a thin adapter for Mino's `AccordionBlock`; `web/src/cms/mappers/blocks/accordion.ts` maps stored Sanity items to Mino's `AccordionBlockProps`. Don't fork a Mino component merely to expose another editor control.
 
@@ -65,7 +65,7 @@ This is a trace through **existing source**, not a request to add a second Accor
 
 For a **new** field, follow that same chain. Where a field changes layout/interaction, confirm Mino's prop type supports it before adding the editor option. Maintain backwards-compatible defaults for existing documents and do not silently rename stored fields.
 
-## Shipped blocks: Notice and Metrics (v0.7.0)
+## Notice and Metrics
 
 **Notice / Callout (`noticeBlock`)** is a persistent page section, not a toast or live alert. Add it to a Page, Blog, Singleton, or supported Modal content. Use **Content** (shared `sectionHeading`) for a title and/or description; at least one must be provided. Select **Appearance** (Neutral, Information, Success, Warning, or Promotion), optional decorative icon, Content Alignment, optional CTA Group, and shared Block Styles. Warnings must explain their meaning in text; an icon alone isn't sufficient. The icon has no special alert semantics. For editor steps, see [Editor Guide](EDITOR_GUIDE.md).
 
@@ -84,7 +84,7 @@ The registered data flow for both blocks follows the same chain:
 
 Both use `sectionHeading` and `blockStyles`; Notice additionally uses `ctaGroup` and `iconPicker`. If changing any block, update schema, relevant GROQ projections, types, mapper and renderer together, then validate the relevant fixture and tests. These are **existing implemented features**, not proposals.
 
-## Conditional Forms (v0.7.0)
+## Conditional Forms
 
 On eligible Form fields or Fieldsets, use **Show This Field When…** to set one visibility rule using the exact **Field Name** of an earlier, enabled, unconditional Select, Radio Group, or Checkbox. Choose **Equals**, **Does Not Equal**, or **Contains Selection** (for a multiple Select), and set the _submitted option value_, not the display label. The rule may refer to an earlier step. Conditional chains and references to later or disabled fields are not supported.
 

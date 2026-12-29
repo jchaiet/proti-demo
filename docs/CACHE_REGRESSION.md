@@ -1,11 +1,10 @@
-# Combined cache regression and acceptance (v0.9.0 Batch 3C.5)
+# Cache regression and acceptance
 
 ## Architecture decision
 
 Keep dynamic HTML/RSC responses and published-data caching; do not enable
-Cache Components, ISR or shared CDN page caching in this release. See
-[PUBLISHED_PAGE_CACHING.md](PUBLISHED_PAGE_CACHING.md) and
-[SEARCH_DATASET_CACHE.md](SEARCH_DATASET_CACHE.md).
+Cache Components, ISR or shared CDN page caching without a separate architecture and isolation review. See
+[Architecture](ARCHITECTURE.md).
 
 | Layer                                                                         | Policy                                                                     | Invalidation                                           |
 | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------ |
@@ -119,18 +118,31 @@ webhooks intact. Record observed results, not just successful delivery status.
 
 Outstanding: real cache propagation/races, hosting entry sizes and quotas,
 concurrent load, full Lighthouse fixture report, and broader route baselines.
-Prepared Search index caching remains deferred until scalability testing.
+The bounded prepared Search index is enabled for eligible published requests; its availability depends on source revision reuse and capacity.
 
-## Recorded localhost baseline (prior batches)
+## Published Search source and prepared index
 
-| Metric                                      | Observed median |
-| ------------------------------------------- | --------------: |
-| Search API `health` (3B → 3C.1, no matches) |  158.0 → 9.8 ms |
-| Search API `first` (two matches, 3C.3)      |         11.0 ms |
-| Document List resolver (3C.3 diagnostics)   |          8.0 ms |
-| Search page query (3C.3)                    |         49.3 ms |
-| Homepage / Search landing (3C.4)            |  52.9 / 49.7 ms |
+Normal published Search requests and eligible published Document Lists reuse the three tagged source projections (Site settings, content and taxonomy), with a 60-second fallback owned by Next. Public Search never reads drafts, including in a Draft Mode browser; development and preview requests bypass persistent published source and prepared caches. Trusted editorial callers can use request perspective for preview. Source projections are independently retained and are not a transactional snapshot.
 
-These are small sequential samples, not production SLAs or concurrent capacity.
-The prior Document List comparison mixes development and production conditions.
-Re-run the same routes/terms after Batch 3C.5; no new timing budget is enforced.
+The process-local prepared index is scoped by Site, locale and SEO policy, and requires all three source revisions to match. It retains normalized text, paths and taxonomy data rather than raw CMS graphs or visitor query results. Limits: eight entries, 96 MiB estimated aggregate retention, and 60 seconds without refresh-on-hit. Oversize inputs stream complete results instead; the limit is not a process heap cap. Source refills trigger new revisions; no independent index invalidation endpoint or shared distributed index is needed. Scores, filters, pagination, snippets and image URLs remain request-specific.
+
+Verify using:
+
+```bash
+pnpm test:proti:cache
+pnpm --dir web test:search
+```
+
+For a diagnostic paired prepared-index benchmark:
+
+```bash
+PROTI_SEARCH_PREPARED_SCALE=1 \
+PROTI_SEARCH_PREPARED_SCALE_JSON_OUT=/tmp/proti-prepared-scale.json \
+pnpm --dir web exec vitest run src/cms/resolvers/search-prepared-scale.test.ts
+```
+
+Use [Performance](PERFORMANCE.md) for live anonymous HTTP and dataset benchmarks. With `PROTI_SEARCH_PERF_DEBUG=1` on a controlled production-mode local server, compare `preparedCacheStatus` (hit, miss, bypass or oversize) and source refill records; disable diagnostic logging during ordinary production. A route or CDN cache hit is not evidence of prepared-index reuse.
+
+### Deployed Search freshness
+
+Use disposable published content on an authorized test deployment. Prime two anonymous Search requests with a unique token, publish a change, record signed webhook response/delivery and actual first fresh results, then reverse the change. Check old/new tokens, publish/unpublish, SEO visibility and default Site settings, referenced Authors/Taxonomies/Singletons, locale/site moves, and draft/public isolation. Webhook success confirms registration, not actual data freshness. Record latency and retry modestly if stale. Test missed-delivery fallback only in an isolated test environment; never disable production webhooks. Provider limits, concurrent refills and propagation/retention remain workload-specific.

@@ -1,3 +1,5 @@
+> Historical starter development record. For current operational instructions, use the active guides in the parent documentation directory.
+
 # Published page caching — Batch 3C.4 decision record
 
 **Decision:** retain request-time HTML and React Server Component (RSC)
@@ -39,7 +41,7 @@ refreshing; it is not a maximum staleness guarantee. The Search page's authored
 block configuration can still lag behind the Search dataset. The cause of the
 previously observed missing SEO setting has not been established. Verify the
 published dedicated Search page has Respect SEO Visibility enabled; see
-[Combined cache acceptance](CACHE_REGRESSION.md).
+[Combined cache acceptance](../../CACHE_REGRESSION.md).
 
 ## Alternatives considered
 

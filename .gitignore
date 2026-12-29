@@ -69,3 +69,9 @@ studio/.env*
 # Playwright
 test-results/
 playwright-report/
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx

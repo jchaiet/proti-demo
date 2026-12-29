@@ -948,6 +948,25 @@ async function createStarterCloneFixture() {
   );
   await fs.mkdir(path.dirname(screenshot), { recursive: true });
   await fs.writeFile(screenshot, "inherited screenshot");
+  await fs.mkdir(path.join(repo, "docs/releases/archive"), { recursive: true });
+  await fs.writeFile(path.join(repo, "README.md"), "# Starter README\n");
+  await fs.writeFile(path.join(repo, "CHANGELOG.md"), "# Starter changelog\n");
+  await fs.writeFile(
+    path.join(repo, "docs/releases/v0.9.1.md"),
+    "Starter release",
+  );
+  await fs.writeFile(
+    path.join(repo, "docs/releases/archive/audit.md"),
+    "Historical audit",
+  );
+  await fs.writeFile(
+    path.join(repo, "docs/ARCHITECTURE.md"),
+    "Current architecture",
+  );
+  await fs.writeFile(
+    path.join(repo, "docs/DEPLOYMENT_CHECKLIST.md"),
+    "Current deployment checklist",
+  );
   gitIn(repo, "add", "-A");
   gitIn(
     repo,
@@ -1232,9 +1251,136 @@ test("explicit --new-project detaches a clean starter clone and clears inherited
     );
     assert.notEqual(gitIn(repo, "rev-parse", "--git-dir"), "");
     await assert.rejects(fs.access(screenshot), { code: "ENOENT" });
+    assert.match(result.stdout, /excluded inherited starter release history/);
+    await assert.rejects(fs.access(path.join(repo, "docs/releases")), {
+      code: "ENOENT",
+    });
+    const readme = await fs.readFile(path.join(repo, "README.md"), "utf8");
+    assert.match(readme, /docs\/DEPLOYMENT_CHECKLIST\.md/);
+    assert.doesNotMatch(
+      readme,
+      /Starter README|docs\/releases|Release target|proti-demo\.git/,
+    );
+    for (const [, target] of readme.matchAll(/\]\(([^)]+)\)/g)) {
+      if (target !== "CHANGELOG.md") {
+        await assert.doesNotReject(
+          fs.access(new URL(`../${target}`, import.meta.url)),
+        );
+      }
+    }
+    assert.match(
+      await fs.readFile(path.join(repo, "CHANGELOG.md"), "utf8"),
+      /## 0\.0\.1/,
+    );
+    assert.equal(
+      await fs.readFile(path.join(repo, "docs/ARCHITECTURE.md"), "utf8"),
+      "Current architecture",
+    );
+    assert.equal(
+      await fs.readFile(
+        path.join(repo, "docs/DEPLOYMENT_CHECKLIST.md"),
+        "utf8",
+      ),
+      "Current deployment checklist",
+    );
+    await fs.writeFile(path.join(repo, "README.md"), "Project-owned README");
+    await fs.writeFile(
+      path.join(repo, "CHANGELOG.md"),
+      "Project-owned changelog",
+    );
+    await fs.mkdir(path.join(repo, "docs/releases"), { recursive: true });
+    await fs.writeFile(
+      path.join(repo, "docs/releases/v1.0.0.md"),
+      "Project-owned release",
+    );
+    const rerun = await runNode({
+      cwd: repo,
+      script: "scripts/proti-init.mjs",
+      input: scriptedInput(new Array(13).fill("")),
+    });
+    assert.equal(rerun.code, 0, rerun.stderr);
+    assert.equal(
+      await fs.readFile(path.join(repo, "README.md"), "utf8"),
+      "Project-owned README",
+    );
+    assert.equal(
+      await fs.readFile(path.join(repo, "CHANGELOG.md"), "utf8"),
+      "Project-owned changelog",
+    );
+    assert.equal(
+      await fs.readFile(path.join(repo, "docs/releases/v1.0.0.md"), "utf8"),
+      "Project-owned release",
+    );
+    assert.doesNotMatch(
+      rerun.stdout,
+      /excluded inherited starter release history/,
+    );
     assert.ok(commit);
   } finally {
     await removeTempRepo(olderBackup);
+    await removeTempRepo(repo);
+  }
+});
+
+test("fresh starter reset refuses ignored local documentation before changing Git", async () => {
+  const { repo, commit } = await createStarterCloneFixture();
+  try {
+    await fs.appendFile(
+      path.join(repo, ".git/info/exclude"),
+      "\ndocs/releases/local-note.txt\n",
+    );
+    const note = path.join(repo, "docs/releases/local-note.txt");
+    await fs.writeFile(note, "Keep local notes");
+    assert.equal(gitIn(repo, "status", "--porcelain"), "");
+    const result = await runNode({
+      cwd: repo,
+      script: "scripts/proti-init.mjs",
+      args: ["--new-project"],
+      input: scriptedInput(["RESET GIT HISTORY", ...initialAnswers]),
+    });
+    assert.notEqual(result.code, 0);
+    assert.match(result.stderr, /ignored local documentation/);
+    assert.equal(gitIn(repo, "rev-parse", "HEAD"), commit);
+    assert.equal(await fs.readFile(note, "utf8"), "Keep local notes");
+    assert.equal(
+      await fs.readFile(path.join(repo, "README.md"), "utf8"),
+      "# Starter README\n",
+    );
+  } finally {
+    await removeTempRepo(repo);
+  }
+});
+
+test("initialization without starter history preserves existing documentation", async () => {
+  const repo = await createTempRepo();
+  try {
+    await copyScript(INIT_SCRIPT, repo, "proti-init.mjs");
+    await fs.mkdir(path.join(repo, "docs/releases"), { recursive: true });
+    await fs.writeFile(path.join(repo, "README.md"), "Existing README");
+    await fs.writeFile(path.join(repo, "CHANGELOG.md"), "Existing changelog");
+    await fs.writeFile(
+      path.join(repo, "docs/releases/v1.0.0.md"),
+      "Existing release",
+    );
+    const result = await runNode({
+      cwd: repo,
+      script: "scripts/proti-init.mjs",
+      input: scriptedInput(initialAnswers),
+    });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(
+      await fs.readFile(path.join(repo, "README.md"), "utf8"),
+      "Existing README",
+    );
+    assert.equal(
+      await fs.readFile(path.join(repo, "CHANGELOG.md"), "utf8"),
+      "Existing changelog",
+    );
+    assert.equal(
+      await fs.readFile(path.join(repo, "docs/releases/v1.0.0.md"), "utf8"),
+      "Existing release",
+    );
+  } finally {
     await removeTempRepo(repo);
   }
 });

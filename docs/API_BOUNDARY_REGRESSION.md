@@ -1,6 +1,6 @@
-# Application and API boundary regression (v0.9.0 Batch 1A)
+# Application and API boundary regression
 
-This checklist combines Batch 1A.1–1A.4. Run it before closing Batch 1A and repeat the deployment checks before releasing v0.9.0. It supplements [Testing](TESTING.md), [Architecture](ARCHITECTURE.md), and [Deployment](DEPLOYMENT.md); it is not a security certification. Record the tested commit, environment, date, and pass/fail/not-run for each applicable check. Do not record credentials, raw webhook bodies or private content.
+Run these checks when changing an API boundary and before a release. It supplements [Testing](TESTING.md), [Architecture](ARCHITECTURE.md), and [Deployment](DEPLOYMENT.md); it is not a security certification. Record the tested commit, environment, date, and pass/fail/not-run for each applicable check. Do not record credentials, raw webhook bodies or private content.
 
 ## 1. Automated regression
 
@@ -108,14 +108,14 @@ Use an authorized preview/staging deployment connected to test content and a San
 
 For each delivery, check HTTP `200`, the server-generated request ID (where available from delivery details), and corresponding `started`/`completed` logs. Confirm the expected operation, document type and matching planned/registered path counts; for Search source document changes, confirm `searchDatasetTagRegistered: true`; for Site changes, also confirm `siteTagRegistered: true`. The native verifier now waits briefly for query propagation after a valid signature; signed draft/version snapshots are rejected before dependency planning. Check affected public pages independently in a clean browser. A `200` or a registered-path count alone does **not** prove regeneration or freshness.
 
-Do not deliberately break a live Sanity token or cause cache failures in production. The automated suite covers planner failure, synchronous path/tag failure, partial registration and sanitized errors. If a real delivery fails, correlate the request ID with the logged stage; inspect provider retry/delivery status, fix the underlying issue, and re-deliver through the existing Sanity tooling if appropriate. Previously registered invalidations are not rolled back. Repeated deliveries are processed normally. See [Search dataset freshness acceptance](SEARCH_DATASET_CACHE.md#batch-3c2-deployed-freshness-acceptance) for the full publication and recovery matrix.
+Do not deliberately break a live Sanity token or cause cache failures in production. The automated suite covers planner failure, synchronous path/tag failure, partial registration and sanitized errors. If a real delivery fails, correlate the request ID with the logged stage; inspect provider retry/delivery status, fix the underlying issue, and re-deliver through the existing Sanity tooling if appropriate. Previously registered invalidations are not rolled back. Repeated deliveries are processed normally. See [Search dataset freshness acceptance](CACHE_REGRESSION.md#deployed-search-freshness) for the full publication and recovery matrix.
 
 ## 6. Completion criteria and exclusions
 
 - Focused tests, root tooling tests, full verification, fixture-disabled build and CMS smoke pass.
 - Public Search and editorial previews remain isolated; Host selection and canonical domains remain consistent.
 - Rejection requests are controlled and do not trigger invalidations; diagnostics do not disclose secrets or raw exceptions.
-- Signed delivery and actual published content freshness are checked on the deployed target. If this cannot be done before Batch 1B, record it as an outstanding release gate rather than claiming it passed.
-- Record dependency audit results and any deferred peer-dependency warnings. Keep previous release versions until final v0.9.0 release preparation.
+- Signed delivery and actual published content freshness are checked on the deployed target. If this cannot be done, record it as an outstanding release gate rather than claiming it passed.
+- Record dependency audit results and any deferred peer-dependency warnings.
 
-Outside this batch: CSP/browser headers, token permission review, Forms/Polls abuse controls, persistent webhook deduplication, request deadlines, search corpus optimization, cache recovery and performance at scale. Host validation alone does not authorize a request; edge ingress and deployment permissions still require review.
+Separate acceptance areas: CSP/browser headers, token permission review, Forms/Polls abuse controls, persistent webhook deduplication, request deadlines, search corpus optimization, cache recovery and performance at scale. Host validation alone does not authorize a request; edge ingress and deployment permissions still require review.

@@ -8,18 +8,11 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { VISUAL_FIXTURE_SPECS } from "./proti-visual-fixtures.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURE_ENV = Object.freeze({ PROTI_VISUAL_FIXTURES: "1" });
 
-const visualSpecs = [
-  "e2e/visual-fixtures.spec.ts",
-  "e2e/visual-content.spec.ts",
-  "e2e/visual-grid-cards.spec.ts",
-  "e2e/visual-accordion.spec.ts",
-  "e2e/visual-tabs-carousel.spec.ts",
-  "e2e/visual-navigation.spec.ts",
-];
 const browserProjects = [
   "--project=chromium-desktop",
   "--project=chromium-mobile",
@@ -57,7 +50,7 @@ const fixtureTests = step(
     "exec",
     "playwright",
     "test",
-    ...visualSpecs,
+    ...VISUAL_FIXTURE_SPECS,
     "e2e/a11y-fixtures.spec.ts",
     "e2e/grid-image-layout.spec.ts",
     ...browserProjects,

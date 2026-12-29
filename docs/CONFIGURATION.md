@@ -1,4 +1,4 @@
-# Configuration and environments (v0.4.0)
+# Configuration and environments
 
 Proti's configuration has distinct **project**, **Web**, **Studio shared**, **Studio mode-specific**, and **test/CI** layers. Avoid putting a variable in the wrong file: we previously saw Production Presentation point at localhost because a shared/CI preview URL overrode the production file.
 
@@ -42,7 +42,7 @@ Use `web/.env.example` for a new setup, or merge only missing entries into exist
 | `POLL_VISITOR_SECRET`       | Sign visitor cookies for Polls; stable secret of at least 32 characters                         | **Server-only secret**                                     |
 | `POLL_ALLOWED_ORIGINS`      | Exact comma-separated Web origins; local HTTP for development, HTTPS in production              | Server configuration                                       |
 
-Keep API tokens and the webhook secret out of `NEXT_PUBLIC_*`, `SANITY_STUDIO_*`, Git, and screenshots/logs. The current Live configuration explicitly supplies the read token as `browserToken` in Draft Mode; use a dedicated read-only Viewer-equivalent credential. Published queries use the tokenless base client, so a private dataset is not automatically supported. Production equivalents must be configured separately in **Vercel**; GitHub Actions secrets are not automatically copied there. Forms may require additional `FORM_WEBHOOK_DESTINATIONS` server-side configuration for webhook destinations; see [Multiple Form Webhooks](FORMS_WEBOOK_ROUTING.md). Before deploying, run `pnpm proti:env:check --target=web --mode=production` with the actual deployment environment exported: the offline preflight validates webhook JSON shape, origin lists, and Poll signing configuration without exposing secret values. The feature integrations remain optional. See [Sanity token permissions](SANITY_TOKEN_PERMISSIONS.md) for role selection, CLI-only seeding, and migration.
+Keep API tokens and the webhook secret out of `NEXT_PUBLIC_*`, `SANITY_STUDIO_*`, Git, and screenshots/logs. The current Live configuration explicitly supplies the read token as `browserToken` in Draft Mode; use a dedicated read-only Viewer-equivalent credential. Published queries use the tokenless base client, so a private dataset is not automatically supported. Production equivalents must be configured separately in **Vercel**; GitHub Actions secrets are not automatically copied there. Forms may require additional `FORM_WEBHOOK_DESTINATIONS` server-side configuration for webhook destinations; see [Multiple Form Webhooks](FORMS_WEBHOOK_ROUTING.md). Before deploying, run `pnpm proti:env:check --target=web --mode=production` with the actual deployment environment exported: the offline preflight validates webhook JSON shape, origin lists, and Poll signing configuration without exposing secret values. The feature integrations remain optional. See [Sanity token permissions](SANITY_TOKEN_PERMISSIONS.md) for role selection, CLI-only seeding, and migration.
 
 The candidate CSP uses `NEXT_SANITY_PROJECT_ID` and `NEXT_SANITY_STUDIO_URL` at Web build time. Optional `PROTI_CSP_ALLOWED_ORIGINS` adds only reviewed exact origins to individual directives; see [Security Headers](SECURITY_HEADERS.md) for the format, local testing and limitations. `PROTI_CSP_MODE` defaults to `enforce` in production builds and `report-only` otherwise; blank or whitespace-only values select the default, and invalid nonempty values fail configuration. Rebuild after changing the mode or origin settings. The receiver accepts reports without logging by default; `PROTI_CSP_REPORT_LOGGING=1` enables bounded local diagnostics at server runtime (restart after changes). Keep it off for normal production.
 
@@ -145,9 +145,9 @@ It prevents `proti:init` from modifying that checkout and allows `proti:check` t
 - Ensure signed document webhook secret matches the deployed Web environment; avoid surrounding values with shell quote characters when entering provider UI fields.
 - Review environment files before committing; rotate a token if accidentally disclosed.
 
-See [Deployment](DEPLOYMENT.md), [Setup Check](PROTI_CHECK.md), and [Release Checklist](RELEASE_CHECKLIST.md).
+See [Deployment](DEPLOYMENT.md), [Setup Check](PROTI_CHECK.md), and [Deployment Checklist](DEPLOYMENT_CHECKLIST.md).
 
-## Offline pre-build validation (v0.6.0)
+## Offline pre-build validation
 
 From the repository root, run `pnpm proti:env:check` to check Web/Studio
 variables, URLs, and cross-app consistency without accessing Sanity. Use

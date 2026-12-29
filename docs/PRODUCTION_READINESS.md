@@ -1,4 +1,4 @@
-# Proti production integration readiness (v0.6.0 Stage 1)
+# Production integration readiness
 
 Run `pnpm proti:env:check` for offline structural configuration and `pnpm proti:check` from the repository root after configuring your project. The latter checks the _shape_ of local `web/.env.local` and exported runtime variables; it does not read values from a hosting provider's dashboard, verify webhook delivery, or mutate Sanity. Existing Sanity Site connectivity checks remain part of `proti:check`.
 
@@ -47,11 +47,11 @@ When polls are enabled, `POLL_VISITOR_SECRET` must contain at least 32 character
 
 ## Abuse prevention and retired settings
 
-Batch 2A removed the inactive Redis helpers, their tests and configuration checks. See [Abuse prevention audit](ABUSE_PREVENTION_AUDIT.md) for migration and remaining risks. Forms and Polls do not require Redis; the absence of a warning is not evidence of distributed protection. Batch 2D adds [local API rate limits](RATE_LIMITING.md) with separate Forms, Poll POST/GET, Search and CSP budgets. Verify provider rules and adjust source-level defaults against load tests before release.
+Inactive Redis helpers and their configuration checks have been retired. See [Abuse prevention](ABUSE_PREVENTION.md) for migration and remaining risks. Forms and Polls do not require Redis; the absence of a warning is not evidence of distributed protection. Batch 2D adds [local API rate limits](RATE_LIMITING.md) with separate Forms, Poll POST/GET, Search and CSP budgets. Verify provider rules and adjust source-level defaults against load tests before release.
 
 ## Revalidation and visual fixtures
 
-The v0.9.0 application boundary checks cover published-only public Search,
+The application boundary checks cover published-only public Search,
 validated Host-based Site selection, bounded signed revalidation requests
 (256 KiB), validated snapshots, and sanitized revalidation diagnostics.
 See [API Boundary Regression](API_BOUNDARY_REGRESSION.md) for the acceptance
@@ -63,7 +63,7 @@ content freshness against the actual deployment.
 
 `SANITY_REVALIDATE_SECRET` remains checked by the existing setup checker. Treat a missing secret as an operational warning; no live revalidation is triggered.
 
-Fixture routes are only intended for local/CI visual regression builds. Ordinary production deployments must not set `PROTI_VISUAL_FIXTURES=1`. The runtime route guard already exists from v0.5.0; the new readiness checker flags accidental production enablement as a separate defense in depth.
+Fixture routes are only intended for local/CI visual regression builds. Ordinary production deployments must not set `PROTI_VISUAL_FIXTURES=1`. The runtime route guard hides fixtures; the readiness checker flags accidental production enablement as a separate defense in depth.
 
 ## Dependency audit
 
@@ -86,20 +86,20 @@ pnpm proti:check
 
 No production API, schema, or fixture screenshot changes are included. The existing setup checker continues to validate Forms/Polls signing, origin configuration, and fixture route gating.
 
-### Batch 1C.5 security regression
+### Security regression
 
 Use `pnpm test:proti:security` for offline CLI and Web security regressions. The live synthetic exposure audit remains opt-in and replaces the local build; see [Secret exposure](SECRET_EXPOSURE.md). Validate deployed configurations and provider-side roles separately. No Redis instance is required; inactive rate-limit settings were removed in Batch 2A.
 
-### Batch 2E abuse-prevention acceptance
+### Abuse-prevention acceptance
 
 Run `pnpm test:proti:abuse` and follow [Abuse prevention acceptance](ABUSE_PREVENTION.md). Local automated and manual checks do not establish deployed quota behavior, durable receiver idempotency or one-vote-per-person enforcement. Keep the loopback test receiver and test URLs out of production configuration.
 
-### Batch 3A performance baseline
+### Performance baseline
 
-Capture and retain the fixture and CMS-backed measurements in [Performance baseline and architecture audit](PERFORMANCE_BASELINE.md) before changing runtime queries, cache policy or asset loading. Source audit findings are candidates, not proven performance defects. Live CMS and deployed metrics remain acceptance evidence; existing fixture budgets are unchanged.
+Capture and retain the fixture and CMS-backed measurements in [Performance guide](PERFORMANCE.md) before changing runtime queries, cache policy or asset loading. Source audit findings are candidates, not proven performance defects. Live CMS and deployed metrics remain acceptance evidence; existing fixture budgets are unchanged.
 
-Batch 3C.1 introduces [published Search dataset caching](SEARCH_DATASET_CACHE.md) with conservative signed-webhook tag expiration. Verify real production-mode source reuse, public/preview isolation, matching Search results and deployed publish/update/delete freshness. Batch 3C.2 enables the native webhook query propagation delay and rejects signed draft/version snapshots before invalidation. Use the deployed freshness acceptance matrix in that guide, including failed/missed deliveries on an isolated test deployment. The fallback interval is not a hard staleness limit; large dataset and hosting cache usage are later acceptance checks.
+[Published Search dataset caching](CACHE_REGRESSION.md) uses conservative signed-webhook tag expiration. Verify real production-mode source reuse, public/preview isolation, matching Search results and deployed publish/update/delete freshness. The webhook uses the native webhook query propagation delay and rejects signed draft/version snapshots before invalidation. Use the deployed freshness acceptance matrix in that guide, including failed/missed deliveries on an isolated test deployment. The fallback interval is not a hard staleness limit; large dataset and hosting cache usage require separate acceptance checks.
 
-### Batch 3C.5 cache regression
+### Cache regression
 
 Use [Combined cache acceptance](CACHE_REGRESSION.md) to verify the 300-second published-data fallback, 60-second Search caches, HTML/RSC response policies, SEO-aware Search, multi-site/locale isolation and real signed webhook delivery before release. Header probes and modeled cache tests do not prove distributed isolation.

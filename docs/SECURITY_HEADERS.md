@@ -1,4 +1,4 @@
-# Web security headers (v0.9.0, Batches 1B.1–1B.4)
+# Web security headers
 
 ## Scope and source audit
 
@@ -78,7 +78,7 @@ iframe, and exit Draft Mode. Verify public Search, Forms and Polls as applicable
 Do not interpret the absence of browser CSP violations as proof of a secure
 policy. Check functionality as well as reports.
 
-## Policy directives (introduced in Batch 1B.2)
+## Policy directives
 
 `web/src/lib/security/content-security-policy.ts` constructs the candidate
 policy from static deployment configuration, not request headers or CMS
@@ -183,7 +183,7 @@ References: [Next.js CSP without nonces](https://nextjs.org/docs/14/app/building
 [Sanity API URL format](https://www.sanity.io/docs/content-lake/http-urls),
 [Sanity Live Content API](https://www.sanity.io/docs/http-reference/live).
 
-## Batch 1B.2a: CSP reporting
+## CSP reporting
 
 The candidate includes `report-uri /api/csp-report` to address Firefox's
 missing reporting destination warning. This older directive is supported by
@@ -230,7 +230,7 @@ server logs for real reports. Browser delivery is best-effort; an empty report
 or no log is not proof of compatibility. For production builds use the same
 fixture-disabled build and smoke workflow above.
 
-## Batch 1B.4: enforcement and rollback
+## CSP enforcement and rollback
 
 `PROTI_CSP_MODE` is an optional build-time setting. Accepted values are exactly
 `enforce` or `report-only`. Unset defaults to `enforce` for `NODE_ENV=production`

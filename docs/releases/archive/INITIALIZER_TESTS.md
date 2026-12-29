@@ -1,3 +1,5 @@
+> Historical starter development record. For current operational instructions, use the active guides in the parent documentation directory.
+
 # Proti initializer and acceptance tests (v0.4.0)
 
 Proti's initialization tooling is tested with Node's built-in test runner; no real Sanity or Vercel project is used by the automated script tests.
@@ -44,4 +46,4 @@ The `Studio` GitHub Actions job runs `pnpm test:proti` after frozen workspace in
 
 Do **not** run `pnpm proti:init` as a regression check in the maintained source checkout. Use these tests, which operate on disposable repositories.
 
-See [Project Initialization](PROJECT_INITIALIZATION.md) and [Setup Check](PROTI_CHECK.md).
+See [Project Initialization](../../PROJECT_INITIALIZATION.md) and [Setup Check](../../PROTI_CHECK.md).

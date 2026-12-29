@@ -1,4 +1,4 @@
-# Proti v0.6.0 — Automated accessibility testing (Stage 3A)
+# Automated accessibility testing
 
 ## Scope
 
