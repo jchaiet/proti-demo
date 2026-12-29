@@ -22,6 +22,61 @@ const STUDIO_ENV_PATH = path.join(ROOT, "studio", ".env.local");
 const STUDIO_DEV_ENV_PATH = path.join(ROOT, "studio", ".env.development");
 const STUDIO_PROD_ENV_PATH = path.join(ROOT, "studio", ".env.production");
 
+// Terminal styling only. Keep redirected output, CI logs, and generated
+// configuration plain, and honor the standard NO_COLOR opt-out.
+const ANSI = {
+  heading: "1;34",
+  command: "1;36",
+  setting: "1;35",
+  warning: "1;33",
+  success: "32",
+  prompt: "1",
+};
+
+function paint(text, style, stream = process.stdout) {
+  if (
+    !stream.isTTY ||
+    process.env.TERM === "dumb" ||
+    process.env.NO_COLOR !== undefined
+  ) {
+    return text;
+  }
+  return `\x1b[${ANSI[style]}m${text}\x1b[0m`;
+}
+
+function logHeading(text) {
+  console.log(paint(text, "heading"));
+}
+
+function logCommand(text) {
+  console.log(paint(text, "command"));
+}
+
+function logSuccess(text) {
+  console.log(paint(text, "success"));
+}
+
+function logWarning(text) {
+  console.log(paint(text, "warning"));
+}
+
+// Highlight only known code-like fragments in static instructional copy.
+// Do not style, inspect, or interpolate actual environment variable values.
+function logGuidance(text) {
+  console.log(
+    text.replace(
+      /\b(?:pnpm (?:proti:[a-z:-]+|dev:[a-z]+)|git (?:remote -v|status)|openssl rand -hex 32)\b|\b(?:NEXT_SANITY|SANITY|POLL|PROTI|PLAYWRIGHT|E2E)_[A-Z0-9_*]+\b|--force|\bCtrl\+C\b/g,
+      (match) =>
+        paint(
+          match,
+          /^(?:pnpm |git |openssl |--force$|Ctrl\+C$)/.test(match)
+            ? "command"
+            : "setting",
+        ),
+    ),
+  );
+}
+
 function slugify(value) {
   return value
     .trim()
@@ -266,14 +321,15 @@ async function updateManagedEnv(
 
 async function prompt(rl, scriptedAnswers, state, label, fallback = "") {
   const suffix = fallback ? ` [${fallback}]` : "";
+  const promptText = paint(`${label}${suffix}:`, "prompt");
 
   if (scriptedAnswers) {
     const answer = (scriptedAnswers[state.index++] ?? "").trim();
-    console.log(`${label}${suffix}: ${answer}`);
+    console.log(`${promptText} ${answer}`);
     return answer || fallback;
   }
 
-  const answer = (await rl.question(`${label}${suffix}: `)).trim();
+  const answer = (await rl.question(`${promptText} `)).trim();
   return answer || fallback;
 }
 
@@ -464,14 +520,14 @@ async function setupProjectGit(gitPlan) {
     if (gitPlan.markInitialized) {
       git(["config", "--local", "proti.initialized", "true"]);
     }
-    console.log("✓ Existing Git repository and history preserved");
+    logSuccess("✓ Existing Git repository and history preserved");
     return { freshRepository: false, backup: null };
   }
 
   if (gitPlan.mode === "new-repository") {
     git(["init", "-b", "main"]);
     git(["config", "--local", "proti.initialized", "true"]);
-    console.log("✓ Initialized a fresh Git repository (no remotes)");
+    logSuccess("✓ Initialized a fresh Git repository (no remotes)");
     return { freshRepository: true, backup: null };
   }
 
@@ -500,7 +556,7 @@ async function setupProjectGit(gitPlan) {
         "New Git repository unexpectedly contains remotes or history.",
       );
     }
-    console.log(
+    logSuccess(
       "✓ Initialized independent Git repository (no inherited history or remotes)",
     );
     return { freshRepository: true, backup };
@@ -538,13 +594,13 @@ async function clearInheritedVisualBaselines() {
 
   const removed = await clearPngs(snapshots);
   if (removed > 0) {
-    console.log(
+    logSuccess(
       `✓ Removed inherited demo visual baselines (${removed} PNG file${removed === 1 ? "" : "s"})`,
     );
   } else {
-    console.log("✓ No inherited demo visual baselines to remove");
+    logSuccess("✓ No inherited demo visual baselines to remove");
   }
-  console.log(
+  logGuidance(
     "  Generate deterministic component fixture baselines: pnpm proti:visual:init",
   );
 }
@@ -562,7 +618,7 @@ const rl = scriptedAnswers
   : createInterface({ input: process.stdin, output: process.stdout });
 
 try {
-  console.log("\nProti project initialization\n");
+  logHeading("\nProti project initialization\n");
 
   // Preflight MUST run before editing files, so an accidental init in the
   // source repository leaves both the working tree and Git history untouched.
@@ -572,16 +628,50 @@ try {
       "The root .env.local is tracked by Git. Untrack it before configuring the CLI seed credential.",
     );
   }
+  logHeading("\n--- Before you begin ---");
+  console.log(
+    "   - Run prerequisite commands in another terminal, or stop initialization and rerun it after completing them. Do not enter commands at the prompts.",
+  );
+  console.log(
+    "   - Check Node, pnpm and Git versions against docs/GETTING_STARTED.md (validated: Node 24.19.0, pnpm 10.34.1).",
+  );
+  logCommand("     node --version");
+  logCommand("     pnpm --version");
+  logCommand("     git --version");
+  console.log(
+    "   - Have access to your own Sanity project, an existing public dataset, and permission to create API tokens. OpenSSL is needed to generate signing secrets.",
+  );
+  if (gitPlan.mode === "detach-starter") {
+    logWarning(
+      "   - NEW PROJECT ONLY: continue in a clean, disposable starter clone. Its inherited Git history and remotes will be removed after you confirm.",
+    );
+  }
   if (gitPlan.mode === "detach-starter") {
     await confirmHistoryReset(rl, scriptedAnswers, scriptedState);
   }
 
+  console.log(
+    "\nEnter values for YOUR project. Values in [brackets] are defaults; press Enter to accept them.",
+  );
+  console.log(
+    "For a new site, replace any inherited starter identity, project ID or domain with your own.",
+  );
+  console.log(
+    "Secrets are configured in local env files AFTER initialization; do not enter tokens here.",
+  );
+  logHeading("\n--- Project identity ---");
+  console.log(
+    "Project name: a human-readable name, also used as the Studio title.",
+  );
   const projectName = await prompt(
     rl,
     scriptedAnswers,
     scriptedState,
     "Project name",
     existingConfig.projectName || "Proti Site",
+  );
+  console.log(
+    "Package/project slug: lowercase, hyphenated package name (e.g. acme-website).",
   );
   const packageName = slugify(
     await prompt(
@@ -591,6 +681,13 @@ try {
       "Package/project slug",
       existingConfig.packageName || slugify(projectName) || "proti-site",
     ),
+  );
+  logHeading("\n--- Sanity connection and URLs ---");
+  console.log(
+    "Create or select your own Sanity project at https://www.sanity.io/manage before continuing.",
+  );
+  console.log(
+    "Copy its Project ID from the project settings (not the project name, App ID or an API token).",
   );
   const projectId = await prompt(
     rl,
@@ -607,6 +704,9 @@ try {
     throw new Error("A valid Sanity project ID is required.");
   }
 
+  console.log(
+    "Enter the name of an existing dataset in that project. Published Web content requires a public dataset.",
+  );
   const dataset = await prompt(
     rl,
     scriptedAnswers,
@@ -617,6 +717,9 @@ try {
       existingStudioEnv.SANITY_STUDIO_DATASET ||
       "production",
   );
+  console.log(
+    "Studio URL: where editors open Studio. Use http://localhost:3333 locally, or your deployed Studio origin.",
+  );
   const studioUrl = await prompt(
     rl,
     scriptedAnswers,
@@ -625,6 +728,9 @@ try {
     existingConfig.sanity?.studioUrl ||
       existingWebEnv.NEXT_SANITY_STUDIO_URL ||
       "http://localhost:3333",
+  );
+  console.log(
+    "Development Web URL: where Studio previews your LOCAL website, normally http://localhost:3000.",
   );
   const previewUrl = normalizeWebUrl(
     await prompt(
@@ -638,12 +744,19 @@ try {
         "http://localhost:3000",
     ),
   );
+  logHeading("\n--- Initial Site and routing ---");
+  console.log(
+    "A Site is a Sanity document that maps website hostnames to content. Its name is the editor-facing label.",
+  );
   const siteName = await prompt(
     rl,
     scriptedAnswers,
     scriptedState,
     "Initial Site name",
     existingConfig.site?.name || projectName,
+  );
+  console.log(
+    "Site key: the stable unique identifier for this Site (not a URL). Keep it unchanged on reruns.",
   );
   const siteKey = slugify(
     await prompt(
@@ -653,6 +766,15 @@ try {
       "Initial Site key",
       existingConfig.site?.key || packageName,
     ),
+  );
+  console.log(
+    "Enter hostname(s) that serve this Site, e.g. www.example.com, example.com, localhost.",
+  );
+  console.log(
+    "No scheme, port or path. New projects automatically include localhost for local development and CI.",
+  );
+  console.log(
+    "If the public hostname is not known yet, use localhost and add your production hostname before launch.",
   );
   const domains = Array.from(
     new Set(
@@ -680,11 +802,15 @@ try {
   const firstInitialization = gitPlan.firstInitialization ?? true;
   if (firstInitialization && !domains.includes("localhost")) {
     domains.push("localhost");
-    console.log("✓ Included localhost for local development and CI");
+    logSuccess("✓ Included localhost for local development and CI");
   }
 
   domains.forEach(validateDomain);
 
+  console.log(
+    "Canonical domain: the preferred public hostname for SEO and canonical links; it must be listed above.",
+  );
+  console.log("Use localhost only until the production hostname is known.");
   const canonicalDomain = normalizeDomain(
     await prompt(
       rl,
@@ -703,6 +829,12 @@ try {
     );
   }
 
+  console.log(
+    "Production Web URL: the deployed WEBSITE origin (not Studio), e.g. https://www.example.com.",
+  );
+  logGuidance(
+    "If not deployed yet, skip this optional field. Configure it later with pnpm proti:configure:production.",
+  );
   const productionPreviewDefault = firstInitialization
     ? ""
     : existingConfig.sanity?.productionPreviewUrl ||
@@ -721,6 +853,10 @@ try {
     { production: true },
   );
 
+  logHeading("\n--- Language and locale ---");
+  console.log(
+    "Default locale: the language-region code served without a locale prefix, e.g. en-us.",
+  );
   const defaultLocale = normalizeLocale(
     await prompt(
       rl,
@@ -741,6 +877,12 @@ try {
     existingConfig.site?.locales
       ?.map(({ code, label }) => `${code}:${label}`)
       .join(", ") || "en-us:English (US), es-us:Spanish (US)";
+  console.log(
+    "Supported locales: comma-separated code:label pairs, e.g. en-us:English (US), es-us:Spanish (US).",
+  );
+  console.log(
+    "Include the default locale. For a single-language site, enter only its code and label.",
+  );
   const locales = parseLocales(
     await prompt(
       rl,
@@ -855,99 +997,356 @@ try {
   if (backup) {
     try {
       await fs.rm(backup, { recursive: true, force: true });
-      console.log("✓ Removed temporary original Git metadata backup");
+      logSuccess("✓ Removed temporary original Git metadata backup");
     } catch {
       console.warn(
-        `! Initialization succeeded, but the temporary Git backup could not be completely removed: ${backup}. Verify the new repository and remove this directory manually.`,
+        paint(
+          `! Initialization succeeded, but the temporary Git backup could not be completely removed: ${backup}. Verify the new repository and remove this directory manually.`,
+          "warning",
+          process.stderr,
+        ),
       );
     }
   }
 
-  console.log("\n✓ Wrote proti.config.json");
-  console.log("✓ Wrote root .env.local (CLI seed token only)");
-  console.log("✓ Wrote web/.env.local");
-  console.log("✓ Wrote studio/.env.local");
-  console.log("✓ Wrote studio/.env.development and studio/.env.production");
+  logSuccess("\n✓ Wrote proti.config.json");
+  logSuccess("✓ Wrote root .env.local (CLI seed token only)");
+  logSuccess("✓ Wrote web/.env.local");
+  logSuccess("✓ Wrote studio/.env.local");
+  logSuccess("✓ Wrote studio/.env.development and studio/.env.production");
   if (!productionPreviewUrl) {
-    console.log(
+    logWarning(
       "! Production Presentation URL not set. After Web deployment, run: pnpm proti:configure:production",
     );
   }
-  console.log("✓ Updated package names where package.json files exist");
+  logSuccess("✓ Updated package names where package.json files exist");
   if (initialVersion) {
-    console.log(
+    logSuccess(
       `✓ Initialized root, Web and Studio package versions to ${initialVersion}`,
     );
   }
-  console.log("\nNext:");
-  console.log("  1. Install dependencies: pnpm install --frozen-lockfile");
-  console.log("  2. Create Sanity API tokens (Manage > API > Tokens):");
+  logHeading("\n=== Configuration saved — complete these setup steps next ===");
+  console.log("Run the commands below from the repository root unless noted.");
   console.log(
-    "     Root .env.local: SANITY_API_SEED_TOKEN (Editor; local only).",
+    "For an existing configured project, complete only missing steps; do not recreate your Git remote or rotate credentials unnecessarily.",
   );
   console.log(
-    "     web/.env.local: SANITY_API_READ_TOKEN (Viewer) and SANITY_API_WRITE_TOKEN (Editor; Polls only).",
-  );
-  console.log("     See docs/SANITY_TOKEN_PERMISSIONS.md for details.");
-  console.log(
-    "  3. Revalidation: if blank, generate a secret with openssl rand -hex 32.",
+    "Required = local setup/CI; optional = only when using a feature; before production = complete before launching that feature/site.",
   );
   console.log(
-    "     Set SANITY_REVALIDATE_SECRET in web/.env.local; use the same production secret in Vercel and the Sanity webhook.",
+    "Initialization writes local configuration only; it does not create Sanity content, tokens, GitHub settings or deployments.",
+  );
+
+  logHeading("\n1. Install dependencies (required)");
+  console.log(
+    "   - Install workspace dependencies using the committed lockfile:",
+  );
+  logCommand("     pnpm install --frozen-lockfile");
+  console.log(
+    "   - Expected: installation completes without errors. If the lockfile is inconsistent, resolve the mismatch instead of deleting it.",
+  );
+
+  logHeading(
+    "\n2. Create or reuse Sanity API tokens (your project > API > Tokens in Sanity Manage)",
   );
   console.log(
-    "  4. Polls (optional): if enabled and blank, generate a separate secret with openssl rand -hex 32.",
+    "   - Copy each token when created; paste it after the matching = in the indicated file.",
+  );
+  console.log("   - Suggested token names and permission levels:");
+  logGuidance(
+    "     - Proti Seed    | SANITY_API_SEED_TOKEN (Editor; local only) | root .env.local",
   );
   console.log(
-    "     Set POLL_VISITOR_SECRET in web/.env.local with the write token; keep it stable and preserve existing secrets.",
+    "       Required for the recommended seeding flow. Never put this token in Web, Studio, GitHub Actions or Vercel.",
+  );
+  logGuidance(
+    "     - Proti Preview | SANITY_API_READ_TOKEN (Viewer) | web/.env.local",
   );
   console.log(
-    "     Local development: POLL_ALLOWED_ORIGINS=http://localhost:3000 in web/.env.local (use your actual Web origin).",
+    "       Required for authenticated Draft Mode / Visual Editing; published public pages do not need a token.",
+  );
+  logGuidance(
+    "     - Proti Polls   | SANITY_API_WRITE_TOKEN (Editor; Polls only) | web/.env.local",
   );
   console.log(
-    "     On Vercel: set POLL_ALLOWED_ORIGINS to exact public HTTPS Web origins (comma-separated; no paths or trailing slash).",
+    "       Optional. Use a separate token for Polls; do not reuse the seed or Viewer token.",
+  );
+  logWarning(
+    "   - Do not commit .env.local files. Keep existing valid credentials; do not rotate them unnecessarily.",
+  );
+  logGuidance("   - Details: docs/SANITY_TOKEN_PERMISSIONS.md");
+  console.log(
+    "   - Where each setting belongs (local files, GitHub, Vercel, Sanity): docs/PROJECT_INITIALIZATION.md#environment-variable-matrix",
+  );
+
+  logHeading(
+    "\n3. Configure the revalidation webhook secret (generate if blank)",
+  );
+  console.log("   - Run:");
+  logCommand("     openssl rand -hex 32");
+  logGuidance(
+    "   - Copy the output into SANITY_REVALIDATE_SECRET in web/.env.local.",
   );
   console.log(
-    "     Leave all Poll settings blank if disabled. The Poll vote deduplication warning is an expected advisory. See docs/PROJECT_INITIALIZATION.md.",
-  );
-  console.log("  5. Check configuration: pnpm proti:env:check");
-  console.log(
-    "  6. Seed a homepage and navigation: pnpm proti:seed --starter-content",
-  );
-  console.log("     Site-only alternative: pnpm proti:seed");
-  console.log(
-    "  7. In Studio, publish the Site with Routing > Domains including localhost (hostname only); keep the production canonical domain unchanged.",
+    "   - Production may use a different value, but use the same production secret in Vercel and the Sanity webhook.",
   );
   console.log(
-    "     Publish a Page with Routing > Homepage enabled, referencing that Site and its exact default locale. Only a homepage is required for default smoke tests.",
+    "   - The webhook itself is configured after deployment (step 11). If no secret is configured, signed publish revalidation is unavailable.",
+  );
+
+  logHeading(
+    "\n4. Configure Polls (optional; skip if the site will not use voting)",
   );
   console.log(
-    "     Run pnpm proti:check and resolve Smoke Site domain / Smoke homepage warnings before running CI.",
+    "   - If enabled, configure the dedicated Editor token from step 2 and generate a separate secret if blank:",
+  );
+  logCommand("     openssl rand -hex 32");
+  logGuidance(
+    "   - Paste that output into POLL_VISITOR_SECRET in web/.env.local. Keep this secret stable; do not reuse the revalidation secret.",
+  );
+  logGuidance(
+    "   - Local development: POLL_ALLOWED_ORIGINS=http://localhost:3000 in web/.env.local (use your actual Web origin).",
+  );
+  logGuidance(
+    "   - On Vercel: set POLL_ALLOWED_ORIGINS to exact public HTTPS Web origins (comma-separated; no paths or trailing slash).",
   );
   console.log(
-    "  8. Start Studio and Web: pnpm dev:studio / pnpm dev:web (separate terminals)",
+    "     Example: https://www.example.com,https://example.com (not Studio URLs).",
   );
   console.log(
-    "  9. Stop any Web server on port 3000. Install both browsers: pnpm --dir web exec playwright install --with-deps chromium firefox",
+    "   - Leave unused Poll settings blank. The vote deduplication warning is an expected advisory, not a setup error.",
+  );
+
+  logHeading("\n5. Validate local environment and seed Sanity");
+  console.log("   - Check the generated local environment:");
+  logCommand("     pnpm proti:env:check");
+  console.log(
+    '   - Expected: "Environment preflight passed." (0 errors). This does not contact Sanity.',
   );
   console.log(
-    "     Run pnpm proti:visual:init, review and commit screenshots. Fixture visuals do not verify published Sanity content.",
+    "   - Fix any configuration errors before continuing. Optional feature warnings are acceptable if those features are disabled.",
   );
   console.log(
-    "  10. Before the first push/PR, verify real published content with a separate normal production build:",
+    "   - Recommended for new sites: create the Site, default-locale Home and basic header/footer/navigation without overwriting existing content:",
   );
-  console.log("      PROTI_VISUAL_FIXTURES=0 pnpm --dir web build");
+  logCommand("     pnpm proti:seed --starter-content");
   console.log(
-    "      PROTI_VISUAL_FIXTURES=0 PLAYWRIGHT_SKIP_WEBSERVER=0 PLAYWRIGHT_BASE_URL=http://localhost:3000 PLAYWRIGHT_WEB_SERVER_COMMAND='pnpm exec next start -p 3000' E2E_HOME_PATH=/ pnpm --dir web test:e2e:smoke",
+    "   - Expected: starter content seed completes or reports that it already exists; then inspect the published Site/Home in Studio.",
+  );
+  logGuidance(
+    "   - Alternatively, pnpm proti:seed creates only the Site; you must then create and publish a homepage before smoke tests.",
+  );
+
+  logHeading(
+    "\n6. Start Studio and verify published content (required for smoke)",
+  );
+  console.log("   - Start Sanity Studio:");
+  logCommand("     pnpm dev:studio");
+  console.log(
+    "   - Open the displayed Studio URL (normally http://localhost:3333) and sign in to the configured Sanity project.",
   );
   console.log(
-    "      Leave optional E2E_*_PATH entries unset until those pages exist. HTTP 404 on / means the required published homepage is not resolving; see docs/PROJECT_INITIALIZATION.md#7-verify-ci-smoke-tests.",
+    "   - If access or Presentation is blocked, check your project's API > CORS origins for the trusted local Studio and Web origins (see docs/DEPLOYMENT.md).",
   );
   console.log(
-    "      Configure GitHub Actions secrets/variables for this project's Sanity project/dataset (separate from Vercel). See docs/CI_BRANCH_PROTECTION.md.",
+    "   - Verify the Site is published with Routing > Domains including localhost (hostname only) and your known production hostname(s).",
   );
   console.log(
-    "  11. After deploying Web: pnpm proti:configure:production, then redeploy Studio. Configure the signed Sanity webhook (docs/DEPLOYMENT.md).\n",
+    "   - Keep the production canonical domain unchanged; update both the published Site and proti.config.json if hostnames change.",
+  );
+  console.log(
+    "   - Verify a published Page has Routing > Homepage enabled, references that Site, and uses its exact default locale.",
+  );
+  console.log(
+    "   - Publish any draft-only changes. A page titled Home is not sufficient unless Homepage is enabled.",
+  );
+  console.log(
+    "   - Only a homepage is required for default smoke tests; blog, search, and translated pages are optional.",
+  );
+  logGuidance(
+    "   - In another terminal, run pnpm proti:check and resolve Smoke Site domain / Smoke homepage warnings and other errors.",
+  );
+  console.log(
+    '   - Expected: "Proti is ready." or "Proti is ready with ... warning(s)." Fix errors and both Smoke warnings. Missing visual baselines are expected until step 8; optional features may warn.',
+  );
+
+  logHeading("\n7. Verify the Web app locally");
+  console.log("   - Start Web in a separate terminal:");
+  logCommand("     pnpm dev:web");
+  console.log(
+    "   - Open http://localhost:3000/ outside Draft Mode and confirm the published homepage loads.",
+  );
+  console.log(
+    "   - Use localhost, not 127.0.0.1; Site routing depends on the hostname. If / is 404, revisit step 6.",
+  );
+  logGuidance(
+    "   - Stop the Web dev server with Ctrl+C before browser tests; port 3000 must be free. Studio may remain running.",
+  );
+
+  logHeading("\n8. Create project-owned visual screenshot baselines");
+  console.log("   - Install the browsers needed for visual and smoke tests:");
+  logCommand(
+    "     pnpm --dir web exec playwright install --with-deps chromium firefox",
+  );
+  console.log("   - Generate the project-owned screenshots:");
+  logCommand("     pnpm proti:visual:init");
+  console.log(
+    '   - Expected: "Deterministic fixture visual baselines generated." The required PNGs must exist before visual CI.',
+  );
+  console.log(
+    "   - Review the generated PNGs in web/e2e/__screenshots__/ and commit them with the project.",
+  );
+  logGuidance(
+    "   - If screenshots already exist, keep them unless intentionally reviewing and replacing them with --force.",
+  );
+  console.log(
+    "   - Fixture visuals do not verify published Sanity content. Some mode/viewport-specific skips are normal.",
+  );
+
+  logHeading("\n9. Run CMS-backed smoke tests before pushing");
+  console.log("   - Run unit tests, type checks and lint:");
+  logCommand("     pnpm verify:quick");
+  console.log('   - Expected: "Verification complete" with all steps passed.');
+  console.log(
+    "   - Resolve any unit-test, type-check or lint failures before proceeding.",
+  );
+  logWarning(
+    "   - Rebuild WITHOUT visual fixtures; never reuse the fixture build from step 8.",
+  );
+  logCommand("     PROTI_VISUAL_FIXTURES=0 pnpm --dir web build");
+  console.log(
+    "   - Expected: the normal production Web build completes successfully.",
+  );
+  console.log("   - Run the smoke suite against the new build:");
+  logCommand(
+    "     PROTI_VISUAL_FIXTURES=0 PLAYWRIGHT_SKIP_WEBSERVER=0 PLAYWRIGHT_BASE_URL=http://localhost:3000 PLAYWRIGHT_WEB_SERVER_COMMAND='pnpm exec next start -p 3000' E2E_HOME_PATH=/ pnpm --dir web test:e2e:smoke",
+  );
+  logGuidance(
+    "   - Playwright starts the production server automatically. Leave optional E2E_*_PATH entries unset until those routes exist.",
+  );
+  console.log(
+    "   - Expected: all required smoke tests pass (zero failures) on Chromium and Firefox, desktop and mobile. A healthy /api/health does not prove / resolves.",
+  );
+  console.log(
+    "   - If / returns HTTP 404, recheck the published Site, homepage, default locale and Sanity project/dataset.",
+  );
+  console.log(
+    "   - Troubleshooting: docs/PROJECT_INITIALIZATION.md#7-verify-ci-smoke-tests",
+  );
+
+  logHeading(
+    "\n10. Prepare your independent GitHub repository and CI before the first push",
+  );
+  logGuidance(
+    "   - Use git remote -v to check that only your own project remote is configured.",
+  );
+  console.log(
+    "   - First push only: create an EMPTY GitHub repository (no README, license or initial .gitignore). Replace YOUR-ACCOUNT and YOUR-REPO with your own values:",
+  );
+  logCommand(
+    "     git remote add origin https://github.com/YOUR-ACCOUNT/YOUR-REPO.git",
+  );
+  logCommand("     git remote -v");
+  console.log(
+    "   - Expected: origin lists only your new repository. If an origin already exists, verify it and skip the add command. Never force-push over an existing project.",
+  );
+  console.log(
+    "   - Configure GitHub Actions secrets/variables in that repository's Settings > Secrets and variables > Actions, matching .github/workflows/ci.yml.",
+  );
+  logGuidance(
+    "   - Web: NEXT_SANITY_PROJECT_ID, NEXT_SANITY_DATASET, NEXT_SANITY_STUDIO_URL, and the applicable read/write tokens and feature secrets.",
+  );
+  logGuidance(
+    "   - Studio: SANITY_STUDIO_PROJECT_ID, SANITY_STUDIO_DATASET, SANITY_STUDIO_TITLE.",
+  );
+  console.log(
+    "   - Use the same Sanity project and dataset for both apps. Do not override the Studio production preview URL with localhost in CI.",
+  );
+  console.log(
+    "   - GitHub Actions does not inherit your local .env.local files or Vercel settings. Do not add the seed token.",
+  );
+  console.log("   - Verify secret files are ignored by Git:");
+  logCommand(
+    "     git check-ignore .env.local web/.env.local studio/.env.local",
+  );
+  logGuidance(
+    "   - Expected: all three paths are listed. STOP if any are missing; fix Git tracking/ignore rules before staging. Review intended files and ensure no credentials will be committed.",
+  );
+  console.log(
+    "   - Keep studio/.env.development and studio/.env.production tracked; these contain public Presentation URLs, not secrets.",
+  );
+  console.log("   - Before staging, review the working tree:");
+  logCommand("     git status --short");
+  console.log(
+    "   - Only if all changes are intended, stage them and review the exact files staged for commit:",
+  );
+  logCommand("     git add -A");
+  logCommand("     git diff --cached --name-only");
+  logWarning(
+    "   - Stop if any secrets or unintended files are staged. Unstage and correct them first.",
+  );
+  console.log(
+    "   - After the staged files are verified, make the initial commit and push main:",
+  );
+  logCommand('     git commit -m "Initialize project from Proti"');
+  logCommand("     git push -u origin main");
+  console.log(
+    "   - Expected: the commit appears in your repository and GitHub Actions starts. Use the normal PR workflow for later edits.",
+  );
+  console.log(
+    "   - Push and verify all required CI jobs pass before merging. Details: docs/CI_BRANCH_PROTECTION.md",
+  );
+
+  logHeading("\n11. Deploy Web and Studio; complete production configuration");
+  console.log(
+    "   - Required before launch: configure hosting and verify the published content, production canonical URL and preview/revalidation features you intend to use.",
+  );
+  console.log(
+    "   - Follow docs/DEPLOYMENT.md for Vercel (Web), Sanity hosting (Studio), production env variables, CORS and the signed webhook.",
+  );
+  console.log(
+    "   - Add the final Web hostname to BOTH the published Site and proti.config.json; use the public hostname as canonical and retain localhost for CI.",
+  );
+  logGuidance(
+    "   - Set NEXT_SANITY_STUDIO_URL to the deployed Studio origin in the production Web environment.",
+  );
+  logGuidance(
+    "   - Once Web is deployed, run pnpm proti:configure:production and enter the final HTTPS Web origin; commit the updated public configuration, then redeploy Studio.",
+  );
+  logGuidance(
+    "   - Configure the Sanity webhook to https://<web-host>/api/revalidate using the production SANITY_REVALIDATE_SECRET.",
+  );
+  console.log(
+    "   - Follow the filter/projection instructions in docs/DEPLOYMENT.md; the URL and matching secret alone are not the complete setup.",
+  );
+  logGuidance(
+    "   - Configure optional Poll/Form production settings if enabled. Keep PROTI_VISUAL_FIXTURES disabled in public deployments.",
+  );
+  console.log(
+    "   - Verify the live homepage, Studio Presentation and publish revalidation.\n",
+  );
+
+  logHeading("=== Setup completion checklist (manual review) ===");
+  console.log(
+    "   [ ] Local: environment preflight passes; published Site and Home resolve on localhost.",
+  );
+  console.log(
+    "   [ ] Repository: screenshots reviewed, all local checks pass, secrets ignored.",
+  );
+  console.log(
+    "   [ ] CI: all required GitHub Actions jobs pass against your own Sanity project.",
+  );
+  console.log(
+    "   [ ] Production: Web and Studio load at the intended HTTPS origins; canonical domain is correct.",
+  );
+  console.log(
+    "   [ ] Enabled features: preview, signed revalidation, Polls and Forms verified as applicable.",
+  );
+  console.log(
+    "   [ ] Production launch: all relevant settings verified according to docs/DEPLOYMENT.md.",
+  );
+  console.log(
+    "\nInitialization configured local files; these remaining checks are not performed automatically.",
   );
 } finally {
   rl?.close();

@@ -109,12 +109,15 @@ test("fresh clone uses generic defaults and language-region locales", async () =
     assert.match(webEnv, /^POLL_ALLOWED_ORIGINS=$/m);
     assert.match(
       result.stdout,
-      /Revalidation: if blank, generate a secret with openssl rand -hex 32/,
+      /Configure the revalidation webhook secret \(generate if blank\)/,
     );
+    assert.match(result.stdout, /   - Run:\n     openssl rand -hex 32/);
     assert.match(
       result.stdout,
-      /Polls \(optional\): if enabled and blank, generate a separate secret/,
+      /Configure Polls \(optional; skip if the site will not use voting\)/,
     );
+    assert.match(result.stdout, /generate a separate secret if blank/);
+    assert.match(result.stdout, /do not reuse the revalidation secret/);
     assert.match(
       result.stdout,
       /same production secret in Vercel and the Sanity webhook/,
@@ -149,6 +152,129 @@ test("fresh clone uses generic defaults and language-region locales", async () =
     );
     assert.match(result.stdout, /Leave optional E2E_\*_PATH entries unset/);
     assert.match(result.stdout, /GitHub Actions secrets\/variables/);
+    assert.match(
+      result.stdout,
+      /Values in \[brackets\] are defaults; press Enter to accept them/,
+    );
+    assert.match(
+      result.stdout,
+      /Published Web content requires a public dataset/,
+    );
+    assert.match(
+      result.stdout,
+      /For a single-language site, enter only its code and label/,
+    );
+    assert.match(
+      result.stdout,
+      /Never put this token in Web, Studio, GitHub Actions or Vercel/,
+    );
+    assert.match(
+      result.stdout,
+      /Do not override the Studio production preview URL with localhost in CI/,
+    );
+    assert.match(
+      result.stdout,
+      /git check-ignore \.env\.local web\/\.env\.local studio\/\.env\.local/,
+    );
+    assert.match(
+      result.stdout,
+      /GitHub Actions does not inherit your local \.env\.local files or Vercel settings/,
+    );
+    // Every numbered step has a consistently indented bullet list, while
+    // commands are on their own copyable lines (without a bullet prefix).
+    const checklist = result.stdout.slice(
+      result.stdout.indexOf("1. Install dependencies"),
+      result.stdout.indexOf("=== Setup completion checklist"),
+    );
+    const steps = checklist.split(/^\d+\. /m).slice(1);
+    // The slice starts at the first step heading.
+    assert.equal(steps.length, 11);
+    for (const step of steps) {
+      const [, ...body] = step.split("\n");
+      assert.ok(body.some((line) => line.startsWith("   - ")));
+      assert.ok(
+        body.filter(Boolean).every((line) => /^   - |^     /.test(line)),
+      );
+    }
+    assert.match(checklist, /^     pnpm install --frozen-lockfile$/m);
+    assert.match(
+      checklist,
+      /^     git check-ignore \.env\.local web\/\.env\.local studio\/\.env\.local$/m,
+    );
+    assert.match(result.stdout, /Before you begin/);
+    assert.match(result.stdout, /^     node --version$/m);
+    assert.match(result.stdout, /^     pnpm --version$/m);
+    assert.match(result.stdout, /^     git --version$/m);
+    assert.match(result.stdout, /Expected: "Environment preflight passed\."/);
+    assert.match(result.stdout, /Expected: "Proti is ready\."/);
+    assert.match(
+      result.stdout,
+      /Expected: "Deterministic fixture visual baselines generated\."/,
+    );
+    assert.match(result.stdout, /Expected: "Verification complete"/);
+    assert.match(result.stdout, /zero failures/);
+    assert.match(
+      result.stdout,
+      /PROJECT_INITIALIZATION\.md#environment-variable-matrix/,
+    );
+    const firstPushCommands = [
+      "git remote add origin https://github.com/YOUR-ACCOUNT/YOUR-REPO.git",
+      "git check-ignore .env.local web/.env.local studio/.env.local",
+      "git status --short",
+      "git add -A",
+      "git diff --cached --name-only",
+      'git commit -m "Initialize project from Proti"',
+      "git push -u origin main",
+    ];
+    let pushCursor = checklist.indexOf(
+      "10. Prepare your independent GitHub repository",
+    );
+    for (const command of firstPushCommands) {
+      const index = checklist.indexOf(command, pushCursor);
+      assert.ok(
+        index >= pushCursor,
+        `Missing or out-of-order Git guidance: ${command}`,
+      );
+      pushCursor = index + command.length;
+    }
+    assert.match(
+      result.stdout,
+      /=== Setup completion checklist \(manual review\) ===/,
+    );
+    assert.equal([...result.stdout.matchAll(/^   \[ \]/gm)].length, 6);
+    assert.match(
+      result.stdout,
+      /remaining checks are not performed automatically/,
+    );
+
+    // The user must start Studio before inspecting content, stop Web before
+    // visual tests, and rebuild with fixtures disabled for smoke.
+    const orderedSteps = [
+      "5. Validate local environment and seed Sanity",
+      "pnpm proti:seed --starter-content",
+      "6. Start Studio and verify published content",
+      "pnpm dev:studio",
+      "Routing > Homepage enabled",
+      "7. Verify the Web app locally",
+      "Stop the Web dev server with Ctrl+C",
+      "8. Create project-owned visual screenshot baselines",
+      "pnpm proti:visual:init",
+      "9. Run CMS-backed smoke tests before pushing",
+      "PROTI_VISUAL_FIXTURES=0 pnpm --dir web build",
+      "E2E_HOME_PATH=/ pnpm --dir web test:e2e:smoke",
+      "10. Prepare your independent GitHub repository",
+      "11. Deploy Web and Studio",
+    ];
+    let cursor = result.stdout.indexOf("=== Configuration saved");
+    assert.ok(cursor >= 0);
+    for (const step of orderedSteps) {
+      const index = result.stdout.indexOf(step, cursor);
+      assert.ok(
+        index >= cursor,
+        `Missing or out-of-order setup instruction: ${step}`,
+      );
+      cursor = index + step.length;
+    }
     assert.equal(gitIn(repo, "check-ignore", "--", ".env.local"), ".env.local");
 
     const config = JSON.parse(
@@ -1425,5 +1551,114 @@ test("initializer rejects localhost as production Presentation URL", async () =>
     );
   } finally {
     await removeTempRepo(repo);
+  }
+});
+
+// Use scripted input while simulating the output terminal. This verifies both
+// interactive color rendering and plain redirected/NO_COLOR output without
+// introducing a PTY dependency into the portable initializer tests.
+test("initializer colors terminal guidance and keeps disabled output plain", async (t) => {
+  for (const scenario of [
+    {
+      name: "interactive terminal",
+      tty: true,
+      term: "xterm-256color",
+      color: true,
+    },
+    {
+      name: "redirected output",
+      tty: false,
+      term: "xterm-256color",
+      color: false,
+    },
+    {
+      name: "NO_COLOR",
+      tty: true,
+      term: "xterm-256color",
+      noColor: true,
+      color: false,
+    },
+    { name: "dumb terminal", tty: true, term: "dumb", color: false },
+  ]) {
+    await t.test(scenario.name, async () => {
+      const repo = await createTempRepo();
+      try {
+        await copyScript(INIT_SCRIPT, repo, "proti-init.mjs");
+        await fs.writeFile(
+          path.join(repo, "scripts", "tty-init.mjs"),
+          [
+            `Object.defineProperty(process.stdout, "isTTY", { value: ${scenario.tty} });`,
+            `process.env.TERM = ${JSON.stringify(scenario.term)};`,
+            scenario.noColor
+              ? 'process.env.NO_COLOR = "1";'
+              : "delete process.env.NO_COLOR;",
+            'await import("./proti-init.mjs");',
+          ].join("\n"),
+        );
+        const result = await runNode({
+          cwd: repo,
+          script: "scripts/tty-init.mjs",
+          input: scriptedInput([
+            "",
+            "",
+            "test123",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+          ]),
+        });
+        assert.equal(result.code, 0, result.stderr);
+        if (scenario.color) {
+          assert.match(
+            result.stdout,
+            /\x1b\[1;34m\n1\. Install dependencies \(required\)\x1b\[0m/,
+          );
+          assert.match(
+            result.stdout,
+            /\x1b\[1;36m     pnpm install --frozen-lockfile\x1b\[0m/,
+          );
+          assert.match(result.stdout, /\x1b\[1;36m     pnpm dev:web\x1b\[0m/);
+          assert.match(
+            result.stdout,
+            /\x1b\[1;35mSANITY_API_SEED_TOKEN\x1b\[0m/,
+          );
+          assert.match(
+            result.stdout,
+            /\x1b\[1;33m! Production Presentation URL not set/,
+          );
+          assert.match(
+            result.stdout,
+            /\x1b\[32m\n✓ Wrote proti\.config\.json\x1b\[0m/,
+          );
+          assert.match(
+            result.stdout,
+            /\x1b\[1mProject name \[Proti Site\]:\x1b\[0m/,
+          );
+        } else {
+          assert.doesNotMatch(result.stdout + result.stderr, /\x1b\[/);
+          assert.match(result.stdout, /pnpm install --frozen-lockfile/);
+        }
+        for (const file of [
+          "proti.config.json",
+          ".env.local",
+          "web/.env.local",
+          "studio/.env.local",
+        ]) {
+          assert.doesNotMatch(
+            await fs.readFile(path.join(repo, file), "utf8"),
+            /\x1b\[/,
+          );
+        }
+      } finally {
+        await removeTempRepo(repo);
+      }
+    });
   }
 });
