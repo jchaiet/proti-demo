@@ -437,27 +437,25 @@ Smoke tests run on Chromium desktop/mobile and Firefox desktop/mobile-width proj
 
 ### First-time visual baselines for an independent project
 
-From the **repository root**, after seeding/publishing the Home page:
+From the **repository root**, after environment setup:
 
 ```bash
 pnpm --dir web exec playwright install chromium
 pnpm proti:visual:init
 ```
 
-This checks port availability, builds the Web app, creates `chromium-desktop/home.png` and `chromium-mobile/home.png`, and confirms they were written. Set `PROTI_VISUAL_PORT` to an available alternate port if needed. It refuses to overwrite existing screenshots unless run as `pnpm proti:visual:init --force`. Review and commit the new PNGs; CI **never** regenerates them.
+This checks port availability, builds fixture-enabled Web, captures all required Chromium desktop/mobile fixture screenshots, and confirms they exist. No published CMS pages are needed for these screenshots. Set `PROTI_VISUAL_PORT` to an available alternate port if needed. It refuses to overwrite existing screenshots unless run as `pnpm proti:visual:init --force`. Review and commit the new PNGs; CI **never** regenerates them.
 
 ### Normal visual-regression workflow
 
-From `web/` after the production build, run:
+Run `pnpm verify:fixtures` from the repository root for the fixture-enabled build, screenshots, accessibility and Grid layout checks. To compare only the screenshots from `web/`:
 
 ```bash
-pnpm test:e2e:smoke
-pnpm test:e2e:visual --project=chromium-desktop --project=chromium-mobile
+PROTI_VISUAL_FIXTURES=1 pnpm build
+PROTI_VISUAL_FIXTURES=1 PLAYWRIGHT_SKIP_WEBSERVER=0 pnpm test:e2e:visual
 ```
 
-If a visual test fails, inspect its actual/diff screenshots. Fix unintentional regressions; for an **approved** visual/content change run `pnpm test:e2e:update`, review/commit the updated PNGs, then rerun `pnpm test:e2e:visual` without updating snapshots. Do not automatically increase screenshot tolerance to hide differences.
-
-**Current v0.4.0 limitation:** full-page visual baselines depend on **published CMS content**. Edits to header/title/footer text can legitimately change screenshots even without layout changes. A repository-fixture-based visual suite is planned for v0.5.0; a special Sanity regression dataset is not required for current v0.4 testing.
+Keep port 3000 free. Review actual/expected/diff images before approving changes. Update only affected fixture specs where possible; for an intentional refresh of all fixture screenshots, run `PROTI_VISUAL_FIXTURES=1 pnpm test:e2e:update` against the fixture-enabled build. Review the PNGs, then rerun comparisons without updating. Never deploy a fixture-enabled build. CMS-backed smoke tests require a separate normal build. See [Visual CI](../docs/VISUAL_CI.md).
 
 ### Playwright report
 
@@ -508,11 +506,15 @@ pnpm build
 pnpm lint
 ```
 
-Then run Playwright against the production build:
+Run smoke against the normal production build, then verify visual fixtures using a separate test build:
 
 ```bash
 pnpm test:e2e:smoke
-pnpm test:e2e:visual
+# From the repository root:
+cd ..
+pnpm verify:fixtures
 ```
+
+Rebuild normally before deploying; never publish a fixture-enabled build.
 
 After deployment, verify Sanity publish/revalidation behavior for representative Pages, Blogs, Authors, Navigation, translations, and taxonomy-driven content.

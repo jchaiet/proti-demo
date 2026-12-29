@@ -88,9 +88,8 @@ export default defineConfig({
     {
       name: "firefox-desktop",
 
-      // Firefox participates in functional/smoke coverage. Visual baselines
-      // stay Chromium-only to reduce browser-rendering noise.
-      testIgnore: /visual\.spec\.ts/,
+      // Fixture screenshot tests restrict themselves to Chromium; Firefox
+      // still participates in functional and normal-build route-gate checks.
 
       use: {
         ...devices["Desktop Firefox"],
@@ -105,7 +104,6 @@ export default defineConfig({
       // Responsive Firefox coverage (a narrow desktop viewport, not a real
       // Firefox Android device emulation).
       name: "firefox-mobile",
-      testIgnore: /visual\.spec\.ts/,
       use: {
         ...devices["Desktop Firefox"],
         viewport: { width: 390, height: 844 },
@@ -118,7 +116,6 @@ export default defineConfig({
       ? [
           {
             name: "webkit-mobile",
-            testIgnore: /visual\.spec\.ts/,
             use: { ...devices["iPhone 13"] },
           },
         ]

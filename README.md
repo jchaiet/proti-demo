@@ -94,7 +94,7 @@ After initialization, set a new Git remote for the independent implementation an
 
    Local defaults are Studio **http://localhost:3333** and Web **http://localhost:3000**. Proti matches Site **hostnames**, not arbitrary IP aliases: `127.0.0.1` does not match `localhost`.
 
-5. Initialize **site-specific** Chromium desktop/mobile screenshots after the homepage exists:
+5. Initialize **project-owned deterministic fixture** screenshots for Chromium desktop/mobile after environment setup:
 
    ```bash
    pnpm --dir web exec playwright install chromium
@@ -144,7 +144,7 @@ pnpm --dir web build
 pnpm --dir studio build
 ```
 
-From `web/`, Playwright offers `pnpm test:e2e:smoke`, `pnpm test:e2e:visual`, and `pnpm test:e2e`. The config starts a **production** Next.js server by default, checks readiness at `/api/health`, and navigates actual CMS pages at `http://localhost:3000`. The Site's **published** Routing domains must include `localhost`. Existing screenshot baselines are compared, not regenerated, in CI.
+From `web/`, Playwright offers `pnpm test:e2e:smoke` (real CMS content) and `pnpm test:e2e` (all browser tests). The config starts a **production** Next.js server by default and checks readiness at `/api/health`. CMS-backed smoke requires a published Site with `localhost` in its Routing domains. For deterministic screenshots, run `pnpm verify:fixtures` from the repository root; it builds with fixtures enabled, runs the Chromium visual, accessibility and Grid layout checks, and never regenerates screenshots. See [Visual CI](docs/VISUAL_CI.md) for the narrower `test:e2e:visual` and snapshot update commands.
 
 GitHub Actions checks Studio, Web, Playwright smoke (Chromium/Firefox desktop and mobile-width coverage), and Playwright visual (Chromium desktop/mobile). CI requires a matching Sanity project/dataset and published Site/homepage. See [Testing](docs/TESTING.md) and [CI Branch Protection](docs/CI_BRANCH_PROTECTION.md).
 

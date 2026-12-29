@@ -14,7 +14,7 @@ Proti tests three parts of the monorepo:
 | `studio/` | `pnpm test`, `pnpm typecheck`, `pnpm build`                  | Sanity schema and Studio integration                                               |
 | `web/`    | `pnpm test:run`, `pnpm typecheck`, `pnpm lint`, `pnpm build` | Vitest, TypeScript, ESLint, Next production build                                  |
 | `web/`    | `pnpm test:e2e:smoke`                                        | Actual CMS-backed pages in Chromium and Firefox                                    |
-| `web/`    | `pnpm test:e2e:visual`                                       | Legacy `e2e/visual.spec.ts` screenshots (CMS-backed routes)                        |
+| `web/`    | `pnpm test:e2e:visual`                                       | Deterministic fixture screenshots (Chromium desktop/mobile)                        |
 | Root      | `pnpm verify:fixtures`                                       | Fixture visuals, accessibility, and Grid layout in Chromium desktop/mobile         |
 
 ## Developer shortcuts
@@ -118,8 +118,7 @@ E2E_HOME_PATH=/ pnpm --dir web test:e2e:smoke
 # Fixture visual regression (rebuild first)
 PROTI_VISUAL_FIXTURES=1 pnpm --dir web build
 PROTI_VISUAL_FIXTURES=1 PLAYWRIGHT_SKIP_WEBSERVER=0 \
-pnpm --dir web exec playwright test e2e/visual-fixtures.spec.ts \
-  --project=chromium-desktop --project=chromium-mobile
+pnpm --dir web test:e2e:visual
 ```
 
 For newly initialized sites, once environment setup is complete, run `pnpm proti:visual:init` to create project-owned **fixture** snapshots. The initializer checks the expected inventory in `scripts/proti-visual-fixtures.mjs`. Use `--force` only when deliberately reviewing and replacing existing baselines; never run it to silence unexplained differences.
@@ -141,7 +140,7 @@ comparisons without updating. CI never accepts new baseline images automatically
 1. Run `pnpm verify:quick` at the root (offline env check + root/Web/Studio tests, lint/typecheck and runner tests).
 2. Run `pnpm verify:fixtures` (one guarded production Web build, Chromium desktop/mobile fixture screenshots, automated accessibility and delayed Grid image-layout checks).
 3. Run `pnpm verify:performance` when the change affects layout, images, CSS, fonts, JavaScript or critical rendering; it builds fixtures and runs Lighthouse on Hero, Grid and Navigation. `pnpm verify:all` combines the workflows with a single fixture build.
-4. Review failed screenshots **before** updating baselines. After confirming a visual change is intended, rebuild fixtures, run the **specific fixture spec** with `--update-snapshots`, inspect PNGs, and rerun without updating. The legacy `pnpm --dir web test:e2e:update` script targets `e2e/visual.spec.ts`, not the entire deterministic fixture suite.
+4. Review failed screenshots **before** updating baselines. After confirming a visual change is intended, rebuild fixtures, run the **specific fixture spec** with `--update-snapshots`, inspect PNGs, and rerun without updating. The `pnpm --dir web test:e2e:update` shortcut updates all six fixture specs; use it only when intentionally reviewing the full baseline set.
 5. For changes to Sanity data, routing, publication or revalidation, run the separate CMS-backed smoke suite against a **normal non-fixture** build (and ensure the appropriate published Site domain is configured).
 
 ## Lighthouse performance checks

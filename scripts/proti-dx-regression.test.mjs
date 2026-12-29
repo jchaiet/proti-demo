@@ -74,6 +74,7 @@ async function withInitializedSite(callback) {
       "proti-env-check.mjs",
       "proti-integration-readiness.mjs",
       "proti-verify.mjs",
+      "proti-visual-fixtures.mjs",
     ]) {
       await copyScript(path.join(here, file), repo, file);
     }

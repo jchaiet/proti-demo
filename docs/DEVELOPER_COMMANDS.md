@@ -45,8 +45,7 @@ production builds: **never deploy a build produced by `verify:fixtures`,
 
 The fixture test command explicitly selects maintained visual fixture specs,
 WCAG A/AA checks, and the delayed Grid image-layout regression test for
-Chromium desktop and mobile. It does not run the older CMS-backed
-`e2e/visual.spec.ts` snapshot suite. The visual checks only **compare** images;
+Chromium desktop and mobile. The visual checks only **compare** images;
 no shortcut invokes `--update-snapshots`. To approve a visual change, first
 review the diff and then update only the affected baselines intentionally.
 

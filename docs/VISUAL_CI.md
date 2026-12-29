@@ -15,8 +15,8 @@ The required jobs in `.github/workflows/ci.yml` remain **Studio**, **Web**,
   every `/visual-fixtures/*` route returns HTTP 404.
 - **Visual:** performs a **separate production build** with
   `PROTI_VISUAL_FIXTURES=1` and compares the approved fixture screenshots on
-  `chromium-desktop` and `chromium-mobile`. It runs the six specs below only;
-  it does not run the legacy Sanity-backed `e2e/visual.spec.ts`.
+  `chromium-desktop` and `chromium-mobile` using `pnpm test:e2e:visual`,
+  which selects the six specs below.
 - Neither CI job uses `--update-snapshots`. Review diffs and commit approved
   snapshots in the PR before merging.
 
@@ -46,11 +46,7 @@ PROTI_VISUAL_FIXTURES=1 pnpm --dir web build
 PROTI_VISUAL_FIXTURES=1 PLAYWRIGHT_SKIP_WEBSERVER=0 \
 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 \
 PLAYWRIGHT_WEB_SERVER_COMMAND='pnpm exec next start -p 3000 -H 127.0.0.1' \
-pnpm --dir web exec playwright test \
-  e2e/visual-fixtures.spec.ts e2e/visual-content.spec.ts \
-  e2e/visual-grid-cards.spec.ts e2e/visual-accordion.spec.ts \
-  e2e/visual-tabs-carousel.spec.ts e2e/visual-navigation.spec.ts \
-  --project=chromium-desktop --project=chromium-mobile
+pnpm --dir web test:e2e:visual
 ```
 
 For a **freshly initialized Proti project**, generate the entire baseline set
@@ -72,7 +68,7 @@ commit changes. `pnpm proti:check` warns if any required fixture PNG is missing.
 2. Make the intended component change and confirm that it warrants a new image.
 3. Use the **same OS, fonts, browser and Playwright version** as CI whenever
    possible. A local Ubuntu snapshot may still differ from GitHub-hosted Ubuntu.
-4. Rebuild with `PROTI_VISUAL_FIXTURES=1` and run the **affected fixture spec(s)** via `pnpm --dir web exec playwright test <fixture-spec> --update-snapshots --project=chromium-desktop --project=chromium-mobile`. The existing `test:e2e:update` script is for the older `e2e/visual.spec.ts` suite, not fixture screenshots.
+4. Rebuild with `PROTI_VISUAL_FIXTURES=1` and run the **affected fixture spec(s)** via `pnpm --dir web exec playwright test <fixture-spec> --update-snapshots --project=chromium-desktop --project=chromium-mobile`. To intentionally refresh all six fixture suites after review, run `PROTI_VISUAL_FIXTURES=1 pnpm --dir web test:e2e:update` against the fixture-enabled build.
 5. Review `git diff -- web/e2e/__screenshots__/` and the PNGs themselves.
 6. Rerun the **same fixture specs** (or `pnpm verify:fixtures`) **without** updating. Commit approved images in the same PR as the component change.
 
@@ -97,10 +93,6 @@ pnpm --dir web exec playwright test \
 ```
 
 Do not test a normal-build gate against a stale fixture-enabled `.next` build.
-
-## Legacy page-level CMS screenshots
-
-The older CMS-backed screenshot spec is `web/e2e/visual.spec.ts` (invoked by the Web `test:e2e:visual` script in the supplied package snapshot). It depends on published content and is **not** used by the deterministic fixture Visual CI job. Do not confuse its update script with fixture screenshot approval. See [Testing](TESTING.md) for the supported fixture workflow.
 
 ## Troubleshooting
 
