@@ -1,4 +1,4 @@
-# Configuration and environments (v0.4.0)
+# Configuration and environments
 
 Proti's configuration has distinct **project**, **Web**, **Studio shared**, **Studio mode-specific**, and **test/CI** layers. Avoid putting a variable in the wrong file: we previously saw Production Presentation point at localhost because a shared/CI preview URL overrode the production file.
 
@@ -145,9 +145,9 @@ It prevents `proti:init` from modifying that checkout and allows `proti:check` t
 - Ensure signed document webhook secret matches the deployed Web environment; avoid surrounding values with shell quote characters when entering provider UI fields.
 - Review environment files before committing; rotate a token if accidentally disclosed.
 
-See [Deployment](DEPLOYMENT.md), [Setup Check](PROTI_CHECK.md), and [Release Checklist](RELEASE_CHECKLIST.md).
+See [Deployment](DEPLOYMENT.md), [Setup Check](PROTI_CHECK.md), and [Deployment Checklist](DEPLOYMENT_CHECKLIST.md).
 
-## Offline pre-build validation (v0.6.0)
+## Offline pre-build validation
 
 From the repository root, run `pnpm proti:env:check` to check Web/Studio
 variables, URLs, and cross-app consistency without accessing Sanity. Use

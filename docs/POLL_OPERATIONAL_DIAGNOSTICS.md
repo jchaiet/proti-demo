@@ -44,8 +44,6 @@ The logger has **no free-text fields**. It never receives submitted vote identif
 - `vote_revision_conflict`: three revision-checked patch attempts conflicted; retry with the same ID.
 - `vote_receipt_recovered`: the attempt was already recorded; current totals and a signed history cookie were returned without incrementing.
 
-- `origin_rejected`: verify the browser's Web origin exactly matches `POLL_ALLOWED_ORIGINS`. Use `http://localhost:3000` for local development and the actual public HTTPS Web origin(s) in production.
-
 See [Poll vote integrity](POLL_VOTE_INTEGRITY.md) for the bounded receipt window and cross-instance limitations.
 
 ## Behavioral guarantees and limits

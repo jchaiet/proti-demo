@@ -1,4 +1,4 @@
-# Poll vote integrity (v0.9.0 Batch 2C)
+# Poll vote integrity
 
 ## Contracts and compatibility
 

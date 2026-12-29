@@ -499,6 +499,100 @@ async function inspectProjectGit() {
   return { mode: "detach-starter", gitPath };
 }
 
+// Only a confirmed, clean starter clone may discard starter documentation.
+// Never remove ignored user files or follow a symlink outside the clone.
+async function inspectStarterDocumentation() {
+  for (const [relative, directory] of [
+    ["docs", true],
+    ["docs/releases", true],
+    ["README.md", false],
+    ["CHANGELOG.md", false],
+  ]) {
+    let entry;
+    try {
+      entry = await fs.lstat(path.join(ROOT, relative));
+    } catch (error) {
+      if (error.code === "ENOENT") continue;
+      throw error;
+    }
+    if (
+      entry.isSymbolicLink() ||
+      (directory ? !entry.isDirectory() : !entry.isFile())
+    ) {
+      throw new Error(
+        `Refusing --new-project: unexpected documentation path ${relative}. Use a clean starter clone.`,
+      );
+    }
+  }
+  const ignored = tryGit([
+    "ls-files",
+    "--others",
+    "--ignored",
+    "--exclude-standard",
+    "--",
+    "docs/releases",
+    "README.md",
+    "CHANGELOG.md",
+  ]);
+  if (ignored === null || ignored) {
+    throw new Error(
+      "Refusing --new-project: ignored local documentation may be present. Move it outside the clone before initializing.",
+    );
+  }
+}
+
+async function initializeProjectDocumentation(projectName) {
+  const readme = [
+    `# ${projectName}`,
+    "",
+    "Website and CMS project using Next.js, Sanity Studio and Mino UI.",
+    "",
+    "## Workspace",
+    "",
+    "- `web/` — public Web app, UI integration and API routes.",
+    "- `studio/` — Sanity schemas, content editing and Presentation.",
+    "- `scripts/` — setup, verification and developer tooling.",
+    "- `docs/` — project guides and operational reference.",
+    "",
+    "## Development",
+    "",
+    "Use the Node and pnpm versions pinned by CI. Configure local environment files and tokens using the [project setup guide](docs/PROJECT_INITIALIZATION.md). Keep credentials out of Git.",
+    "",
+    "```bash",
+    "pnpm install --frozen-lockfile",
+    "pnpm proti:env:check",
+    "pnpm proti:check",
+    "pnpm dev:studio",
+    "# In a separate terminal:",
+    "pnpm dev:web",
+    "```",
+    "",
+    "## Verification",
+    "",
+    "`pnpm verify:quick` runs offline checks; `pnpm verify:all` also runs visual, accessibility and performance checks. Use the [testing guide](docs/TESTING.md) for CMS smoke and approved snapshot updates. Never deploy fixture-enabled builds.",
+    "",
+    "## Project guides",
+    "",
+    "- [Architecture](docs/ARCHITECTURE.md) · [Components](docs/COMPONENTS.md) · [Content model](docs/CONTENT_MODEL.md) · [Editor guide](docs/EDITOR_GUIDE.md)",
+    "- [Configuration](docs/CONFIGURATION.md) · [Environment inventory](docs/ENVIRONMENT_INVENTORY.md) · [Developer commands](docs/DEVELOPER_COMMANDS.md)",
+    "- [Testing](docs/TESTING.md) · [Performance](docs/PERFORMANCE.md) · [Cache regression](docs/CACHE_REGRESSION.md)",
+    "- [Deployment](docs/DEPLOYMENT.md) · [Deployment checklist](docs/DEPLOYMENT_CHECKLIST.md) · [Project changelog](CHANGELOG.md)",
+    "",
+  ].join("\n");
+  await fs.writeFile(path.join(ROOT, "README.md"), readme);
+  await fs.writeFile(
+    path.join(ROOT, "CHANGELOG.md"),
+    "# Changelog\n\n## 0.0.1\n\n- Initialized the independent project.\n",
+  );
+  await fs.rm(path.join(ROOT, "docs", "releases"), {
+    recursive: true,
+    force: true,
+  });
+  logSuccess(
+    "✓ Initialized project README and changelog; excluded inherited starter release history",
+  );
+}
+
 async function confirmHistoryReset(rl, scriptedAnswers, scriptedState) {
   const acknowledgement = await prompt(
     rl,
@@ -643,10 +737,11 @@ try {
   );
   if (gitPlan.mode === "detach-starter") {
     logWarning(
-      "   - NEW PROJECT ONLY: continue in a clean, disposable starter clone. Its inherited Git history and remotes will be removed after you confirm.",
+      "   - NEW PROJECT ONLY: continue in a clean, disposable starter clone. Its inherited Git history and remotes will be removed after you confirm. Starter release records will be excluded, and README/changelog will be initialized for your project.",
     );
   }
   if (gitPlan.mode === "detach-starter") {
+    await inspectStarterDocumentation();
     await confirmHistoryReset(rl, scriptedAnswers, scriptedState);
   }
 
@@ -990,6 +1085,11 @@ try {
     "Proti CLI seed credential (Editor; local only, never deploy)",
   );
   if (freshRepository) await clearInheritedVisualBaselines();
+  // Do not rewrite documentation on ordinary initialization, reruns, or a
+  // directory without a confirmed starter-clone reset.
+  if (gitPlan.mode === "detach-starter") {
+    await initializeProjectDocumentation(projectName);
+  }
 
   // The new repository and project configuration are ready. Cleanup is
   // deliberately outside the Git rollback catch: even a partial removal

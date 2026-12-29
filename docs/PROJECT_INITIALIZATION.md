@@ -99,6 +99,8 @@ studio/.env.development
 studio/.env.production
 ```
 
+For a confirmed clean starter clone (`--new-project`), initialization also creates a project-owned README and changelog and removes the inherited `docs/releases/` tree (starter release notes and archived development records). It does not remove general documentation or change docs on ordinary reinitialization, in existing independent repositories, or when starting from a directory without starter Git history.
+
 It also updates the package names in the root, Web, and Studio `package.json` files. When creating a fresh independent Git repository, all three package versions start at `0.0.1`; dependency version declarations and the lockfile are not modified. Existing repositories retain their manifest versions, including on subsequent initialization runs.
 
 The initial run creates managed `.env.local` entries. If you later rerun `pnpm proti:init` in an _already initialized, independent project_, it updates the keys it manages while preserving unrelated environment variables and comments, including optional Form and Poll integration settings. It removes the old `SANITY_STUDIO_PREVIEW_URL` from `studio/.env.local`, keeping Presentation URLs in the two Studio mode files. **Configuration values you intentionally change in the prompts will still replace their corresponding managed keys.** Back up local configuration before substantial reconfiguration.
@@ -315,7 +317,7 @@ Install both Playwright browsers:
 pnpm --dir web exec playwright install --with-deps chromium firefox
 ```
 
-### Deterministic visual baseline setup (v0.5.0)
+### Deterministic visual baseline setup
 
 After initializing a new project, `proti:init --new-project` clears inherited
 screenshot PNGs. Configure `web/.env.local`, install dependencies, and use:
@@ -454,7 +456,7 @@ These are **manual acceptance checks**, not a claim that initialization has perf
 - [ ] Environment preflight passes, and the read-only setup check has no errors or unresolved smoke-readiness warnings.
 - [ ] Published Site includes `localhost`; default-locale Home resolves at `http://localhost:3000/`.
 - [ ] Local quick checks, visual baseline initialization and CMS-backed smoke tests pass.
-- [ ] All local `.env.local` files are ignored and no credentials are committed; the new Git history and remote are independent of the starter.
+- [ ] All local `.env.local` files are ignored and no credentials are committed; the new Git history and remote are independent of the starter. The README/changelog belong to the new project and inherited starter release records are absent from a confirmed fresh clone.
 - [ ] New project's remote is correct; Studio, Web, Playwright smoke and Playwright visual CI jobs pass.
 
 ### Required before production launch

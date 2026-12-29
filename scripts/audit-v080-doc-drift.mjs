@@ -97,7 +97,7 @@ export function audit(root) {
     "CONTENT_MODEL.md",
     "EDITOR_GUIDE.md",
     "GETTING_STARTED.md",
-    "RELEASE_CHECKLIST.md",
+    "DEPLOYMENT_CHECKLIST.md",
     "CI_BRANCH_PROTECTION.md",
   ];
   for (const guide of guides) {

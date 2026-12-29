@@ -1,4 +1,4 @@
-# Sanity credential permissions — Batch 1C.2
+# Sanity credential permissions
 
 Proti supports public Content Lake datasets for published website content. Do not give a runtime token additional permissions merely to satisfy local provisioning. Token role assignment is a provider-side security boundary, not a property that the application can infer from a variable name.
 

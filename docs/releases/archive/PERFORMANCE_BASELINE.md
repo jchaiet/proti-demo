@@ -1,3 +1,5 @@
+> Historical starter development record. For current operational instructions, use the active guides in the parent documentation directory.
+
 # Performance baseline and architecture audit (v0.9.0, Batch 3A)
 
 ## Scope and status
@@ -177,7 +179,7 @@ check. This flag checks visible HTML response headers, not actual RSC or CDN
 isolation; verify those separately on the test deployment. No runtime or
 Lighthouse budget changes are introduced.
 
-Batch 3C.5 adds the optional `--verify-rsc` check (requires `--require-no-store`) and a five-minute fallback for ordinary published CMS data. See [Combined cache acceptance](CACHE_REGRESSION.md) for the test matrix and remaining deployment checks.
+Batch 3C.5 adds the optional `--verify-rsc` check (requires `--require-no-store`) and a five-minute fallback for ordinary published CMS data. See [Combined cache acceptance](../../CACHE_REGRESSION.md) for the test matrix and remaining deployment checks.
 
 ## Batch 3D.1 — Frontend JavaScript attribution
 

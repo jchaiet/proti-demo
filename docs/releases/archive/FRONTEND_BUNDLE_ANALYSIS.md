@@ -1,3 +1,5 @@
+> Historical starter development record. For current operational instructions, use the active guides in the parent documentation directory.
+
 # Frontend bundle analysis (v0.9.0, Batch 3D.1)
 
 ## Decision

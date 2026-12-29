@@ -1,4 +1,4 @@
-# Forms operational diagnostics (Proti v0.6.0, Stage 2A)
+# Forms operational diagnostics
 
 This change adds structured logs to `POST /api/forms/submit` without changing
 its request/response API, Sanity lookup, webhook signature, or origin rules.

@@ -1,10 +1,24 @@
-# Proti testing and regression workflow (v0.6.0)
+# Testing and regression workflow
 
-## DX onboarding regression (v0.6.0)
+## Onboarding acceptance
 
-Run `pnpm test:proti:dx` from the repository root to verify **new-project initialization → generated Web/Studio environment → offline preflight**, the explicit Git reset guard, production fixture protection, and developer command/documentation contracts in isolated temporary projects. This suite is automatically included in `pnpm test:proti` and therefore `pnpm verify:quick`; it does **not** need Sanity credentials or start browser processes.
+Use the Node test runner via pnpm from the root:
 
-For the separate real-world installation, build, and CMS connectivity checks required before release, follow [DX Regression](DX_REGRESSION.md).
+```bash
+pnpm test:proti
+pnpm test:proti:dx
+pnpm test:proti:integration
+```
+
+These automated suites exercise isolated temporary projects with synthetic or mocked provider access. They check naming, locale/domain validation, ignored environment files, preservation of existing secrets and custom configuration, Git reset confirmation and rollback, fresh-project documentation and versioning, idempotent seeding, published Site checks, fixture PNG lifecycle, production URL changes, and reinitialization safety. `test:proti:dx` also verifies offline preflight, fixture route protection and documentation/command contracts; it is included in `verify:quick`. They do not deploy applications or require live credentials.
+
+For a real installation, follow [Project Initialization](PROJECT_INITIALIZATION.md) in a disposable clean starter clone with an independent Sanity project and repository. Verify:
+
+1. `proti:init --new-project` rejects maintained or dirty checkouts; a confirmed clean clone has new Git history, project manifests at `0.0.1`, project-owned README/changelog, no inherited release archive or temporary Git backup.
+2. Configure tokens and signing secrets; run `pnpm proti:env:check`, `pnpm proti:seed --starter-content` and `pnpm proti:check`. Check the actual Site domains and published homepage.
+3. Install Chromium; run `pnpm proti:visual:init` and `pnpm verify:all`, then build normally and run CMS smoke. Confirm all fixture routes are hidden in normal builds.
+4. Push to the new remote and verify CI, separate Web/Studio deployments, authenticated Presentation and signed revalidation. Use the [Deployment Checklist](DEPLOYMENT_CHECKLIST.md).
+5. Rerun ordinary initialization if needed: credentials, remote, authored docs, release records, project versions and new baselines must survive.
 
 Proti tests three parts of the monorepo:
 
@@ -27,7 +41,7 @@ compares visual screenshots while running accessibility and Grid layout checks.
 `pnpm verify:all` performs all three groups with only one fixture build.
 See [Developer Commands](DEVELOPER_COMMANDS.md) for prerequisites, dry runs,
 and the **never deploy a fixture-enabled build** warning. Existing CI jobs are
-unchanged. For the complete release sequence (including dependency audits, normal production builds and live acceptance), use the [Release Checklist](RELEASE_CHECKLIST.md).
+unchanged. For the complete release sequence (including dependency audits, normal production builds and live acceptance), use the [Deployment Checklist](DEPLOYMENT_CHECKLIST.md).
 
 ### Focused coverage and discovery
 
@@ -36,15 +50,15 @@ unchanged. For the complete release sequence (including dependency audits, norma
 - `pnpm --dir web test:search` includes the prepared-cache, oversize, dataset and scale test files. Expensive scale measurements remain opt-in via the existing `PROTI_SEARCH_SCALE`, `PROTI_SEARCH_DATASET_SCALE` and `PROTI_SEARCH_PREPARED_SCALE` flags; their normal characterization tests still run.
 - `verify:quick` checks Web and Studio TypeScript; real browser, Lighthouse and live HTTP benchmarks remain separate.
 
-## Combined security regression (v0.9.0)
+## Combined security regression
 
 Run `pnpm test:proti:security` at the root. It executes offline environment, integration readiness, DX, connectivity/seed CLI fixtures and the Web API-boundary, CSP, Draft Mode, Forms and Polls unit tests. It does not build Web, start an external service or mutate Sanity. Local receiver and Forms route integration tests use ephemeral loopback HTTP servers and synthetic credentials. The root `test:proti` suite also includes integration readiness tests; `verify:all` already runs root and Web suites. The separate synthetic exposure audit and CMS-backed browser smoke remain necessary for release acceptance.
 
-## Form submission protection (v0.9.0)
+## Form submission protection
 
 The combined security regression includes the Form adapter and conditional Form tests, in-flight guard tests, bounded body reader tests and route/webhook tests. Use the [Form submission protection](FORM_SUBMISSION_PROTECTION.md) checklist to verify legitimate submissions, retries, honeypot discards and signed receiver compatibility. Use a controlled destination and synthetic answers, never customer data.
 
-## Application and API boundary regression (v0.9.0)
+## Application and API boundary regression
 
 Run `pnpm --dir web test:api-boundaries` for the focused Search perspective,
 request-host, signed revalidation, and diagnostic regression suites. The
@@ -58,7 +72,7 @@ acceptance checklist, including production-mode builds, authenticated
 Presentation, and signed webhook delivery to a deployed endpoint. Fixture
 verification is not a substitute for those checks.
 
-## Browser security header regression (v0.9.0)
+## Browser security header regression
 
 Run `pnpm --dir web exec vitest run src/lib/security/security-headers.test.ts src/lib/security/content-security-policy.test.ts src/app/api/csp-report/route.test.ts`
 for baseline and both CSP mode configuration tests (included in `verify:all`).
@@ -74,7 +88,7 @@ build and matching `PROTI_CSP_MODE` shell settings for build and smoke.
 See [Security Headers](SECURITY_HEADERS.md) for ingress/HSTS and Presentation
 acceptance checks that require a deployed environment.
 
-## Credential exposure regression (v0.9.0)
+## Credential exposure regression
 
 The offline DX suite checks credential-reading server module guards, CLI destination restrictions and synthetic scanner behavior. Run `node scripts/proti-secret-exposure.mjs` separately for a fixture-disabled local build and published HTML/RSC scan with fake credentials. This replaces `web/.next`: **never deploy the synthetic build**, and rebuild normally afterwards. See [Secret exposure regression](SECRET_EXPOSURE.md).
 
@@ -148,32 +162,32 @@ comparisons without updating. CI never accepts new baseline images automatically
 The deterministic Lighthouse runner records desktop/mobile medians from three runs per route. Current enforced goals: Lighthouse score **≥ 90**, LCP **≤ 2.5 s**, CLS **≤ 0.1**; TBT **≤ 200 ms** is a warning-only optimization target. These are **lab** measurements, not real-user INP. Reports are saved under `web/performance-results/lighthouse/`, including `summary.md` and `summary.json`; GitHub Actions should retain raw reports when a budget fails. See [Developer Commands](DEVELOPER_COMMANDS.md).
 
 See [Visual CI](VISUAL_CI.md), [Project Initialization](PROJECT_INITIALIZATION.md),
-[SEO/GEO](SEO_GEO.md), and [Release Checklist](RELEASE_CHECKLIST.md).
+[SEO/GEO](SEO_GEO.md), and [Deployment Checklist](DEPLOYMENT_CHECKLIST.md).
 
 ## Integration authentication regression
 
 See [Integration authentication](INTEGRATION_AUTHENTICATION.md) for the focused tests and manual acceptance procedure. CMS-backed smoke tests check unauthenticated preview enable/locate rejection and the fixed exit redirect, including no-store and no-referrer headers. Authenticated Studio Presentation and real integration delivery still require manual verification.
 
-### Poll vote integrity (Batch 2C)
+### Poll vote integrity
 
 Run `pnpm --dir web exec vitest run src/lib/polls src/app/api/poll/vote/route.test.ts src/components/BlockRenderer/Poll.test.tsx` or the combined `pnpm test:proti:security`. These cover the bounded reader, capacity guard, attempt receipts, revision conflict recovery, ambiguous commit failures, legacy cookies and browser adapter retry behavior. For disposable live Poll checks and limitations, see [Poll vote integrity](POLL_VOTE_INTEGRITY.md).
 
-### API rate limiting (Batch 2D)
+### API rate limiting
 
 Run `pnpm --dir web exec vitest run src/lib/security/rate-limit.test.ts src/app/api/forms/submit/route.test.ts src/app/api/poll/vote/route.test.ts src/app/api/search/route.test.ts src/app/api/csp-report/route.test.ts`. The combined security command includes these tests. Use fresh isolated limiter instances in route tests to avoid order-dependent counters; no production bypass is needed. Test the aggregate budget locally with the read-only smoke procedure in [Rate limiting](RATE_LIMITING.md). Provider-level IP trust and distributed limits require deployed acceptance checks; never load-test production without authorization.
 
-### Combined abuse prevention (Batch 2E)
+### Combined abuse prevention
 
 Run `pnpm test:proti:abuse` for focused Forms, Polls, Search, CSP and request-budget regression, including the local webhook receiver and real HTTP Forms delivery test. Run `pnpm proti:forms:webhook` for manual local testing; follow [Abuse prevention acceptance](ABUSE_PREVENTION.md) for setup and release checks. No live Sanity credentials are needed for the automated abuse suite.
 
-### Batch 3A published performance baseline
+### Published performance baseline
 
-Use [Performance baseline and architecture audit](PERFORMANCE_BASELINE.md) to capture real CMS-backed HTTP, Search and browser samples separately from fixture Lighthouse budgets. `pnpm --dir web test:performance:unit` covers all unit tests for the read-only HTTP, asset and Search benchmark tooling. No production runtime changes or new latency gates are introduced in this batch.
+Use the [Performance guide](PERFORMANCE.md) to capture real CMS-backed HTTP, Search and browser samples separately from fixture Lighthouse budgets. `pnpm --dir web test:performance:unit` covers all unit tests for the read-only HTTP, asset and Search benchmark tooling. No production runtime changes or new latency gates are introduced in this batch.
 
 ### Published Search dataset caching
 
-Run `pnpm --dir web test:search` and `pnpm --dir web test:revalidation` for the source reuse and tag registration tests, followed by the real production-server benchmark and signed webhook freshness checks in [Published Search dataset cache](SEARCH_DATASET_CACHE.md). Batch 3C.2 extends `search-cache.test.ts` with handler-to-resolver freshness tests using a modeled cache, adds draft/version rejection regressions, and enables the native Sanity query propagation delay. Follow the deployed acceptance matrix in the same guide. Mocked cache tests do not establish real Next.js cache hit rates or provider propagation.
+Run `pnpm --dir web test:search` and `pnpm --dir web test:revalidation` for the source reuse and tag registration tests, followed by the real production-server benchmark and signed webhook freshness checks in [Cache regression](CACHE_REGRESSION.md). Batch 3C.2 extends `search-cache.test.ts` with handler-to-resolver freshness tests using a modeled cache, adds draft/version rejection regressions, and enables the native Sanity query propagation delay. Follow the deployed acceptance matrix in the same guide. Mocked cache tests do not establish real Next.js cache hit rates or provider propagation.
 
-### Batch 3C.5 cache regression
+### Cache regression
 
 Run `pnpm test:proti:cache` for the combined offline cache regression. The full Web unit run and performance tooling suite already include these cases. Real Next.js cache expiry, HTML/RSC policy, draft isolation and signed deployed webhook delivery are separate checks in [Combined cache acceptance](CACHE_REGRESSION.md).

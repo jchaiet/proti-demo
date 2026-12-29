@@ -18,7 +18,7 @@ git --version
 ```
 
 - Node **24.19.0** and pnpm **10.34.1** (the versions used by the starter's validated setup), plus Git.
-- The versioned Mino UI package archive referenced by `web/package.json` (`file:mino-ui-0.0.6.tgz` in the v0.7.0 release); it must be present in `web/` for install and CI. Do not replace it with an unrelated published package.
+- The versioned Mino UI package archive referenced by `web/package.json` (check the actual file reference in the Web manifest); it must be present in `web/` for install and CI. Do not replace it with an unrelated published package.
 - An existing Sanity project and dataset, or permission to create them in Sanity. Proti does **not** provision Sanity accounts, projects, or API tokens.
 - Chromium for Playwright and a compatible Chrome/Chromium executable for Lighthouse when running the browser and performance suites.
 
@@ -147,7 +147,7 @@ Follow the [first-push instructions](PROJECT_INITIALIZATION.md#8-first-push-to-y
 | Preview any check without executing                    | `pnpm verify:all --dry-run`                           |
 | Build apps with local environment preflight            | `pnpm build:web:checked`, `pnpm build:studio:checked` |
 
-For an isolated onboarding regression (including a disposable Git reset test), use `pnpm test:proti:dx`. See [DX Regression](DX_REGRESSION.md) for the separate manual clean-install checklist.
+For an isolated onboarding regression (including a disposable Git reset test), use `pnpm test:proti:dx`. See [Onboarding acceptance](TESTING.md#onboarding-acceptance) for the separate manual clean-install checklist.
 
 `verify:all` performs the combined checks with **one fixture-enabled build**. These scripts neither deploy content nor update screenshots, and their fixture-enabled output **must never be deployed**. CI and Vercel have their own explicit build settings. See [Developer Commands](DEVELOPER_COMMANDS.md) and [Testing](TESTING.md).
 

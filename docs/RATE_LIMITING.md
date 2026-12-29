@@ -1,4 +1,4 @@
-# API rate limiting (v0.9.0 Batch 2D)
+# API rate limiting
 
 ## Scope and defaults
 

@@ -1,4 +1,4 @@
-# Proti v0.7.0 — File Upload authoring safeguards
+# File Upload authoring safeguards
 
 ## Support status
 

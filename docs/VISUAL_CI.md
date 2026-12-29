@@ -1,4 +1,4 @@
-# Deterministic visual regression (v0.6.0 developer workflow)
+# Deterministic visual regression
 
 Proti uses **repository-controlled CMS-shaped fixtures** with the real production
 `BlockRenderer`, mappers, and Mino UI components. Unlike the former page-level

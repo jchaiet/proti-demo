@@ -491,7 +491,7 @@ local production server; keep port 3000 free (or set `PROTI_PERF_PORT`).
 
 GitHub Actions adds a standalone **Performance budgets** check on PRs and pushes
 to `main` and uploads reports even when assertions fail. See
-[Performance Budgets](docs/PERFORMANCE_BUDGETS.md) for requirements, limits,
+[Performance Guide](../docs/PERFORMANCE.md) for requirements, limits,
 Chrome setup, CI configuration and troubleshooting.
 
 ## Release Validation

@@ -551,25 +551,12 @@ test("environment inventory covers literal application and tooling variable read
 });
 
 test("primary developer guides have valid local Markdown link destinations", async () => {
-  for (const relative of [
-    "docs/GETTING_STARTED.md",
-    "docs/CONFIGURATION.md",
-    "docs/ENVIRONMENT_INVENTORY.md",
-    "docs/SANITY_TOKEN_PERMISSIONS.md",
-    "docs/SECRET_EXPOSURE.md",
-    "docs/ENVIRONMENT_PREFLIGHT.md",
-    "docs/ARCHITECTURE.md",
-    "docs/COMPONENTS.md",
-    "docs/DEVELOPER_COMMANDS.md",
-    "docs/TESTING.md",
-    "docs/API_BOUNDARY_REGRESSION.md",
-    "docs/PRODUCTION_READINESS.md",
-    "docs/ABUSE_PREVENTION_AUDIT.md",
-    "docs/ABUSE_PREVENTION.md",
-    "docs/DEPLOYMENT.md",
-    "docs/PROJECT_INITIALIZATION.md",
-    "docs/DX_REGRESSION.md",
-  ]) {
+  const activeGuides = (
+    await fs.readdir(path.join(root, "docs"), { withFileTypes: true })
+  )
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
+    .map((entry) => `docs/${entry.name}`);
+  for (const relative of [...activeGuides, "web/README.md"]) {
     const source = await fs.readFile(path.join(root, relative), "utf8");
     const links = [...source.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]+")?\)/g)];
     for (const [, url] of links) {
@@ -580,6 +567,11 @@ test("primary developer guides have valid local Markdown link destinations", asy
       assert.ok(
         resolved.startsWith(root + path.sep),
         `Invalid local link in ${relative}: ${url}`,
+      );
+      assert.ok(
+        resolved !== path.join(root, "docs/releases") &&
+          !resolved.startsWith(path.join(root, "docs/releases") + path.sep),
+        `Active guide depends on starter-only release history: ${relative}: ${url}`,
       );
       await assert.doesNotReject(
         fs.access(resolved),

@@ -2,7 +2,7 @@
 
 Proti is a reusable website and CMS starter built with **Next.js, Sanity Studio, and Mino UI**. It supports multi-site and multi-locale routing, structured content, translations, search, SEO/structured data, visual editing, webhook revalidation, automated testing, and CI.
 
-**Release target: v0.9.1.** This release consolidates Proti’s architecture and production-hardening work, with verified Search, routing, Studio and performance regressions. See [v0.9.1 release notes](docs/releases/v0.9.1.md) and the [release checklist](docs/RELEASE_CHECKLIST.md). Earlier release notes remain under [`docs/releases/`](docs/releases/).
+**Release target: v0.9.2.** This maintenance release improves independent-project setup, consolidates deterministic visual regression, and removes obsolete repository artifacts. See [v0.9.2 release notes](docs/releases/v0.9.2.md) and the [deployment checklist](docs/DEPLOYMENT_CHECKLIST.md). Earlier release notes remain under [`docs/releases/`](docs/releases/).
 
 ## Repository structure
 
@@ -21,7 +21,7 @@ Proti is a pnpm workspace containing two applications (`web` and `studio`), not 
 
 - Node.js **24.19.0** and pnpm **10.34.1** (the validated CI versions).
 - A separate Sanity project and writable dataset for each independent implementation.
-- A Sanity API write token for seeding; a read token for draft preview; a webhook secret for production revalidation.
+- A dedicated Sanity Editor-equivalent seed token for CLI provisioning, a Viewer token if using draft preview, and a matching webhook secret if enabling signed revalidation.
 - Playwright Chromium installed before generating screenshots.
 
 Keep local Node/pnpm versions aligned with CI when updating the lockfile.
@@ -44,7 +44,7 @@ cd my-proti-site
 pnpm proti:init --new-project
 ```
 
-The initializer checks that this is an unmodified starter clone with its expected remote, then asks you to type **`RESET GIT HISTORY`**. This intentionally discards the **new clone**'s original history and remotes and creates an independent Git repository with no remote. Clones with local-only Git history or stashes are refused. The original `.git` is moved temporarily beside the project for rollback and removed automatically after successful initialization. It never silently rewrites an established repository. Do **not** use this flag in the maintained starter.
+The initializer checks that this is an unmodified starter clone with its expected remote, then asks you to type **`RESET GIT HISTORY`**. This intentionally discards the **new clone**'s original history and remotes and creates an independent Git repository with no remote. Clones with local-only Git history or stashes are refused. The original `.git` is moved temporarily beside the project for rollback and removed automatically after successful initialization. The new project also gets its own README and changelog; starter release history and archived development records are excluded. It never silently rewrites an established repository. Do **not** use this flag in the maintained starter.
 
 After initialization, set a new Git remote for the independent implementation and commit/push through your normal workflow. See [Project Initialization](docs/PROJECT_INITIALIZATION.md) for the full rules and recovery guidance.
 
@@ -77,7 +77,7 @@ After initialization, set a new Git remote for the independent implementation an
 
    ```bash
    pnpm proti:seed
-   # or, if you need a working homepage for smoke/visual tests:
+   # or, if you need a working homepage for CMS smoke tests:
    pnpm proti:seed --starter-content
    ```
 
@@ -109,7 +109,7 @@ After initialization, set a new Git remote for the independent implementation an
    pnpm proti:configure:production --url=https://your-site.vercel.app
    ```
 
-   Commit the updated **non-secret** `studio/.env.production` and `proti.config.json`, redeploy **Studio**, and configure the Sanity publish webhook to reach the deployed Web `/api/revalidate` endpoint. See [Deployment](docs/DEPLOYMENT.md).
+   Commit the updated **non-secret** `studio/.env.production`, keep the ignored local `proti.config.json` in sync, redeploy **Studio**, and configure the Sanity publish webhook to reach the deployed Web `/api/revalidate` endpoint. See [Deployment](docs/DEPLOYMENT.md).
 
 > `proti:init` does **not** create a Sanity project, tokens, GitHub repository, Vercel project, or webhook. Those provider-specific steps remain manual.
 
@@ -172,7 +172,7 @@ pnpm install --frozen-lockfile
 
 - [Getting Started](docs/GETTING_STARTED.md) · [Project Initialization](docs/PROJECT_INITIALIZATION.md) · [Configuration](docs/CONFIGURATION.md) · [Deployment](docs/DEPLOYMENT.md)
 - [Architecture](docs/ARCHITECTURE.md) · [Content Model](docs/CONTENT_MODEL.md) · [Components](docs/COMPONENTS.md) · [Editor Guide](docs/EDITOR_GUIDE.md) · [Translations](docs/TRANSLATIONS.md)
-- [Testing](docs/TESTING.md) · [Visual CI](docs/VISUAL_CI.md) · [Initializer Tests](docs/INITIALIZER_TESTS.md) · [Setup Check](docs/PROTI_CHECK.md) · [CI Branch Protection](docs/CI_BRANCH_PROTECTION.md)
-- [SEO/GEO](docs/SEO_GEO.md) · [Release Checklist](docs/RELEASE_CHECKLIST.md) · [v0.8.0 Release Notes](docs/releases/v0.8.0.md) · [Changelog](CHANGELOG.md)
+- [Testing](docs/TESTING.md) · [Visual CI](docs/VISUAL_CI.md) · [Performance](docs/PERFORMANCE.md) · [Setup Check](docs/PROTI_CHECK.md) · [CI Branch Protection](docs/CI_BRANCH_PROTECTION.md)
+- [SEO/GEO](docs/SEO_GEO.md) · [Deployment Checklist](docs/DEPLOYMENT_CHECKLIST.md) · [Starter Release Notes](docs/releases/) · [Changelog](CHANGELOG.md)
 
 **Release status:** v0.8.0 is a **release candidate**, not a claim that its Git tag or GitHub Release has been published. Confirm the exact release commit, normal production builds, CI and production smoke before tagging.

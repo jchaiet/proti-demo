@@ -1,3 +1,5 @@
+> Historical starter development record. For current operational instructions, use the active guides in the parent documentation directory.
+
 # Published Search dataset cache (v0.9.0, Batch 3C.1–3C.3)
 
 ## Scope
@@ -238,4 +240,4 @@ introduced pending representative measurements and a storage/freshness review.
 
 ### Batch 3C.5 cache regression
 
-Batch 3C.5 adds a 300-second fallback for ordinary published CMS reads, including the Search page block configuration. Search source and Search Site lookup intervals remain 60 seconds; they may refresh independently. See [Combined cache acceptance](CACHE_REGRESSION.md) for real expiry and visibility checks.
+Batch 3C.5 adds a 300-second fallback for ordinary published CMS reads, including the Search page block configuration. Search source and Search Site lookup intervals remain 60 seconds; they may refresh independently. See [Combined cache acceptance](../../CACHE_REGRESSION.md) for real expiry and visibility checks.

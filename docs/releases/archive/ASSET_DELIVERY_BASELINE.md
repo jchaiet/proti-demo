@@ -1,3 +1,5 @@
+> Historical starter development record. For current operational instructions, use the active guides in the parent documentation directory.
+
 # Batch 3E.1 — Image, font and asset delivery baseline
 
 ## Scope and reference

@@ -1,4 +1,4 @@
-# Environment and secret inventory — v0.9.0 / Batch 1C.5
+# Environment and secret inventory
 
 This inventory describes the current implementation, including credential isolation, server-only boundaries, integration authentication and configuration preflight through Batch 1C.5. It covers the Web and Studio source/configuration, repository scripts, E2E settings and available deployment documentation after Batch 1B. No credential values are needed. The live hosting dashboards, actual token roles, tracked dotenv files, Git ignore rules and CI workflow files were not available for this review; verify them in the maintained checkout and provider accounts before release.
 
@@ -66,7 +66,7 @@ Both status and vote handlers also need `SANITY_API_WRITE_TOKEN`. Without token 
 
 ### Retired rate-limit settings
 
-Batch 2A removed the unused Redis helpers and their settings from the supported configuration. See [Abuse prevention audit](ABUSE_PREVENTION_AUDIT.md) for the migration list. Neither endpoint has distributed rate limiting.
+Unused Redis helpers and their settings have been retired from the supported configuration. See [Abuse prevention](ABUSE_PREVENTION.md) for the migration list. Neither endpoint has distributed rate limiting.
 
 ## Studio — browser-visible build configuration
 
@@ -129,7 +129,7 @@ Run `pnpm proti:env:check` for offline structural checks, and `pnpm proti:check`
 
 Use the committed `web/.env.example` and `studio/.env.example` for application settings, not as a replacement for existing `.env.local` files. Tool-only variables belong in the invoking environment or the E2E configuration. The seed token belongs only in the CLI process environment.
 
-## Batch 1C follow-up
+## Deployment verification
 
 Credential isolation, server-only boundaries, integration authentication, CSP validation and the templates are implemented. Verify provider roles, deployed HTTPS/HSTS, CSP, Presentation, and signed revalidation/content freshness in the maintained deployment. The unused rate-limit helpers were removed in Batch 2A; broader Forms/Polls abuse controls remain Batch 2 work. Git ignore rules and CI workflow files were not available for inspection; verify that only templates and deliberately public mode-specific Studio files are tracked.
 
