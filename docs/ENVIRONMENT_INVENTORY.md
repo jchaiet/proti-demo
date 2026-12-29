@@ -53,7 +53,7 @@ CSP source lists are visible in HTTP headers. Do not put credential-bearing URLs
 | `FORM_WEBHOOK_DESTINATIONS` | Secret (whole JSON value)                | Feature; runtime     | Named destination keys, URLs, secrets, optional `siteIds`. Default destination is separate; unknown named key does not fall back.                                                        |
 | `FORM_ALLOWED_ORIGINS`      | Server configuration                     | Feature; runtime     | Exact comma-separated browser origins; production uses configured origins and/or trusted Vercel deployment origins. Local development has a same-origin fallback if none are configured. |
 
-See [Form webhook routing](FORMS_WEBOOK_ROUTING.md). Store the complete named destination JSON as a secret, not Studio data. Dotenv may quote JSON; provider UI values must contain JSON itself, without extra literal shell quotes. Redis is not required.
+See [Form webhook routing](FORMS_WEBHOOK_ROUTING.md). Store the complete named destination JSON as a secret, not Studio data. Dotenv may quote JSON; provider UI values must contain JSON itself, without extra literal shell quotes. Redis is not required.
 
 ## Web — Polls
 

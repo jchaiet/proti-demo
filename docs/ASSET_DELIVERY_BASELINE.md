@@ -10,7 +10,7 @@ This batch adds measurement tooling and relocates Lighthouse output. It does not
 
 `pnpm verify:performance` still builds with fixtures enabled, starts its own server, collects three runs per fixture/profile, enforces the existing budgets and stops the server. Reports now go to `web/performance-results/lighthouse/` (summary.json, summary.md, desktop/, mobile/). A subsequent Playwright run clearing `web/test-results/` no longer deletes them. Each new Lighthouse run replaces only the dedicated Lighthouse directory; copy a report you intend to compare elsewhere before running again. The new `web/performance-results/.gitignore` keeps generated reports out of version control.
 
-The supplied source archive did not include `.github/` or `web/.lighthouserc.cjs`. Preserve the actual Lighthouse configuration. If a workflow uploads `web/test-results/performance`, update that artifact path to `web/performance-results/lighthouse/` (or the equivalent relative path for its working directory). Retain existing `if: always()`/failure behavior, artifact name and retention policy. Check with `grep -R -n 'test-results/performance' .github 2>/dev/null` from the repository root. Do not replace a workflow from a reconstructed copy. Existing reports are not migrated automatically.
+GitHub Actions uploads Lighthouse reports from `web/performance-results/lighthouse/`, including reports generated when performance budgets fail.
 
 ## Current source review (not a runtime diagnosis)
 

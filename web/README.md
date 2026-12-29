@@ -79,7 +79,7 @@ Shared secret used to verify signed Sanity revalidation webhook requests.
 
 The deployed webhook and Web environment must use the same secret.
 
-For Form Blocks routed to external systems, configure `FORM_WEBHOOK_DESTINATIONS` and any default `FORM_WEBHOOK_URL`, `FORM_WEBHOOK_SECRET`, and `FORM_ALLOWED_ORIGINS` as **server-side** environment variables for the target deployment; never put webhook destination secrets in Studio. See [Form webhook routing](../docs/FORMS_WEBOOK_ROUTING.md).
+For Form Blocks routed to external systems, configure `FORM_WEBHOOK_DESTINATIONS` and any default `FORM_WEBHOOK_URL`, `FORM_WEBHOOK_SECRET`, and `FORM_ALLOWED_ORIGINS` as **server-side** environment variables for the target deployment; never put webhook destination secrets in Studio. See [Form webhook routing](../docs/FORMS_WEBHOOK_ROUTING.md).
 
 ## Independent-project setup
 

@@ -50,7 +50,7 @@ module.exports = {
         ],
       },
     },
-    // Reports are copied into test-results/performance and uploaded by CI.
+    // Reports are copied into performance-results/lighthouse and uploaded by CI.
     // Do not publish Lighthouse reports to a separate external LHCI server.
   },
 };

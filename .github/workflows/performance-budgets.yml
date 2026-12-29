@@ -70,8 +70,8 @@ jobs:
         if: always()
         shell: bash
         run: |
-          if [[ -f web/test-results/performance/summary.md ]]; then
-            cat web/test-results/performance/summary.md >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f web/performance-results/lighthouse/summary.md ]]; then
+            cat web/performance-results/lighthouse/summary.md >> "$GITHUB_STEP_SUMMARY"
           else
             echo 'No performance summary was generated. See the failed job step.' >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -81,6 +81,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: proti-performance-${{ github.run_id }}-${{ github.run_attempt }}
-          path: web/test-results/performance/
+          path: web/performance-results/lighthouse/
           if-no-files-found: warn
           retention-days: 14
