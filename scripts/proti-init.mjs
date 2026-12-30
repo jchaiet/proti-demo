@@ -1227,14 +1227,14 @@ try {
     "   - Fix any configuration errors before continuing. Optional feature warnings are acceptable if those features are disabled.",
   );
   console.log(
-    "   - Recommended for new sites: create the Site, default-locale Home and basic header/footer/navigation without overwriting existing content:",
+    "   - Recommended for new sites: create the Site, default-locale Home with a welcome section, and basic header/footer/navigation without overwriting existing content:",
   );
   logCommand("     pnpm proti:seed --starter-content");
   console.log(
     "   - Expected: starter content seed completes or reports that it already exists; then inspect the published Site/Home in Studio.",
   );
   logGuidance(
-    "   - Alternatively, pnpm proti:seed creates only the Site; you must then create and publish a homepage before smoke tests.",
+    "   - Alternatively, pnpm proti:seed creates only the Site; you must then create and publish a homepage with visible Page Content before smoke tests.",
   );
 
   logHeading(
@@ -1261,7 +1261,13 @@ try {
     "   - Publish any draft-only changes. A page titled Home is not sufficient unless Homepage is enabled.",
   );
   console.log(
-    "   - Only a homepage is required for default smoke tests; blog, search, and translated pages are optional.",
+    "   - In the homepage Page Content, verify at least one visible block (for example, Content with a Heading > Title). The new starter Home includes a welcome title.",
+  );
+  console.log(
+    "   - If Home is empty, add a Content block, enter a Heading > Title using Heading 1, and publish. Reseeding never changes an existing homepage.",
+  );
+  console.log(
+    "   - Only a homepage with visible content is required for default smoke tests; blog, search, and translated pages are optional.",
   );
   logGuidance(
     "   - In another terminal, run pnpm proti:check and resolve Smoke Site domain / Smoke homepage warnings and other errors.",
@@ -1274,7 +1280,7 @@ try {
   console.log("   - Start Web in a separate terminal:");
   logCommand("     pnpm dev:web");
   console.log(
-    "   - Open http://localhost:3000/ outside Draft Mode and confirm the published homepage loads.",
+    "   - Open http://localhost:3000/ outside Draft Mode and confirm the published homepage loads AND displays its Page Content (not just header/footer).",
   );
   console.log(
     "   - Use localhost, not 127.0.0.1; Site routing depends on the hostname. If / is 404, revisit step 6.",
@@ -1310,6 +1316,9 @@ try {
   console.log(
     "   - Resolve any unit-test, type-check or lint failures before proceeding.",
   );
+  console.log(
+    "   - Confirm the homepage has visible published content before building. A blank homepage can return HTTP 200 but fail smoke tests.",
+  );
   logWarning(
     "   - Rebuild WITHOUT visual fixtures; never reuse the fixture build from step 8.",
   );
@@ -1329,6 +1338,9 @@ try {
   );
   console.log(
     "   - If / returns HTTP 404, recheck the published Site, homepage, default locale and Sanity project/dataset.",
+  );
+  console.log(
+    "   - If tests report an empty <main></main> or main is not visible, add visible Page Content in Studio, publish, rebuild and rerun smoke. Do not disable CSP or skip tests.",
   );
   console.log(
     "   - Troubleshooting: docs/PROJECT_INITIALIZATION.md#7-verify-ci-smoke-tests",
@@ -1353,11 +1365,32 @@ try {
   console.log(
     "   - Configure GitHub Actions secrets/variables in that repository's Settings > Secrets and variables > Actions, matching .github/workflows/ci.yml.",
   );
+  console.log("   - Secrets tab > New repository secret:");
   logGuidance(
-    "   - Web: NEXT_SANITY_PROJECT_ID, NEXT_SANITY_DATASET, NEXT_SANITY_STUDIO_URL, and the applicable read/write tokens and feature secrets.",
+    "     - NEXT_SANITY_PROJECT_ID: your new Sanity project ID (required by the workflow; not itself a credential).",
+  );
+  logGuidance("     - SANITY_API_READ_TOKEN: Viewer token, if needed for CI.");
+  logGuidance(
+    "     - SANITY_API_WRITE_TOKEN: dedicated write token, only if needed for CI.",
   );
   logGuidance(
-    "   - Studio: SANITY_STUDIO_PROJECT_ID, SANITY_STUDIO_DATASET, SANITY_STUDIO_TITLE.",
+    "     - SANITY_REVALIDATE_SECRET: signing secret, only if needed for CI.",
+  );
+  console.log("   - Variables tab > New repository variable:");
+  logGuidance(
+    "     - NEXT_SANITY_DATASET: your dataset (usually production; workflow default: production).",
+  );
+  logGuidance(
+    "     - NEXT_SANITY_STUDIO_URL: your deployed Studio URL; use http://localhost:3333 until known (workflow default).",
+  );
+  console.log(
+    "   - Only the project ID is mandatory for the baseline CI; optional secrets may be left unset. Set your dataset and Studio URL explicitly if they differ from the defaults.",
+  );
+  logGuidance(
+    "   - No separate SANITY_STUDIO_PROJECT_ID, SANITY_STUDIO_DATASET or SANITY_STUDIO_TITLE repository entries are needed: CI maps the first two from the Web settings and supplies the title.",
+  );
+  console.log(
+    "   - Poll and Form settings belong in the local/deployed Web environment if enabled; the current CI workflow does not read them.",
   );
   console.log(
     "   - Use the same Sanity project and dataset for both apps. Do not override the Studio production preview URL with localhost in CI.",

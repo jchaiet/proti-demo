@@ -12,16 +12,16 @@ pnpm proti:check
 
 ## What it checks
 
-| Category                  | Checks                                                                                                                                   |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Git                       | Repository rooted in current project; custom project remote independent of demo; maintained source acknowledged by its local-only marker |
-| Project                   | Valid `proti.config.json` and generated root/Web/Studio package names                                                                    |
-| Web                       | Sanity project/dataset/Studio URL match config; operational server-only secrets present (missing may warn)                               |
-| Studio                    | Shared project/dataset/title; development and production Presentation URLs align with mode files                                         |
-| Studio deployment hygiene | Warns when public mode files are Git-ignored or CI overrides the production URL with localhost                                           |
-| Site                      | Reachable published Site in the configured Sanity dataset, key, domain/canonical, default and supported locales                          |
-| Smoke readiness           | Warns if localhost is missing from the published Site or if the Site lacks a published default-locale homepage                           |
-| Visual                    | Warns if project-specific Chromium desktop/mobile baselines are absent                                                                   |
+| Category                  | Checks                                                                                                                                       |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Git                       | Repository rooted in current project; custom project remote independent of demo; maintained source acknowledged by its local-only marker     |
+| Project                   | Valid `proti.config.json` and generated root/Web/Studio package names                                                                        |
+| Web                       | Sanity project/dataset/Studio URL match config; operational server-only secrets present (missing may warn)                                   |
+| Studio                    | Shared project/dataset/title; development and production Presentation URLs align with mode files                                             |
+| Studio deployment hygiene | Warns when public mode files are Git-ignored or CI overrides the production URL with localhost                                               |
+| Site                      | Reachable published Site in the configured Sanity dataset, key, domain/canonical, default and supported locales                              |
+| Smoke readiness           | Warns if localhost is missing from the published Site or if the default-locale homepage is missing, unpublished or has zero content sections |
+| Visual                    | Warns if project-specific Chromium desktop/mobile baselines are absent                                                                       |
 
 **Source repository:** From the maintained original `proti-demo` checkout, set once:
 
@@ -42,7 +42,7 @@ A configured independent project with no warnings prints `Proti is ready.` It ca
 - **Poll vote deduplication:** Expected advisory even when Polls are fully configured. No additional environment variable or service is needed. The current signed cookies and bounded receipts do not ensure one vote per person; see [Poll vote integrity](POLL_VOTE_INTEGRITY.md).
 - Source Site domains differ from published Site metadata: check intentional drift and keep routing consistent.
 - **Development hostname / Smoke Site domain:** Add `localhost` to **both** local config and published Site Routing for default CI/local host resolution.
-- **Smoke homepage:** Publish a Page with Homepage enabled, the correct Site, and the Site's default locale (or seed starter content). Resolve both Smoke warnings before running the [CMS smoke suite](PROJECT_INITIALIZATION.md#7-verify-ci-smoke-tests).
+- **Smoke homepage:** Publish a Page with Homepage enabled, the correct Site, and the Site's default locale (or seed starter content). If it has zero Page Content sections, add a Content block with a Heading 1 title and publish; reseeding does not fill an existing homepage. A nonempty section array does not prove visible rendering. Resolve both Smoke warnings before running the [CMS smoke suite](PROJECT_INITIALIZATION.md#7-verify-ci-smoke-tests).
 - CI process sets a legacy `SANITY_STUDIO_PREVIEW_URL`: remove that environment override from the Studio job.
 
 A missing published Site, Sanity connectivity/authentication failures, invalid or mismatched project configuration, or material environment mismatch are errors. The checker doesn't create CMS content; seed first with `pnpm proti:seed` or `pnpm proti:seed --starter-content`.

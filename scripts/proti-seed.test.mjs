@@ -314,7 +314,34 @@ test("--starter-content creates Site, starter documents, and the Site default Na
       site: { _type: "reference", _ref: "site-acme" },
       locale: "en-us",
       isHomepage: true,
-      sections: [],
+      sections: [
+        {
+          _key: "starter-welcome",
+          _type: "contentBlock",
+          layout: "default",
+          alignment: "left",
+          mediaType: "none",
+          heading: {
+            _type: "sectionHeading",
+            title: [
+              {
+                _key: "welcome-title",
+                _type: "block",
+                style: "h1",
+                markDefs: [],
+                children: [
+                  {
+                    _key: "welcome-title-text",
+                    _type: "span",
+                    marks: [],
+                    text: "Welcome to Acme",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
     });
 
     assert.equal(header.key, "default-header");
@@ -436,6 +463,7 @@ test("starter content reuses matching existing documents and never overwrites th
 
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, /Existing: Home \(custom-home-id\)/);
+    assert.match(result.stdout, /Existing homepages are not modified/);
     assert.match(result.stdout, /Existing: Header \(custom-header-id\)/);
 
     const starterMutations = sanity.requests[3].body.mutations;

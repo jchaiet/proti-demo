@@ -98,14 +98,14 @@ Before seeding, run the new site's offline configuration check (`pnpm proti:env:
 
 ### 3. Seed and publish the starting Site
 
-For a new project, the recommended seed creates the Site and minimal Home/Header/Footer/Navigation:
+For a new project, the recommended seed creates the Site and minimal Home (welcome Content block)/Header/Footer/Navigation:
 
 ```bash
 pnpm proti:seed --starter-content
 pnpm dev:studio
 ```
 
-Seeding is idempotent and does not replace existing authored content. Alternatively, `pnpm proti:seed` creates only the Site; you must create its homepage before smoke tests. Open Studio and confirm that the Site, homepage and any needed navigation are **published**; Site → Routing should include `localhost` and your intended production hostname, with the public hostname selected as canonical when known.
+Seeding is idempotent and does not replace existing authored content. Alternatively, `pnpm proti:seed` creates only the Site; you must create its homepage with visible Page Content before smoke tests. Open Studio and confirm that the Site, homepage and any needed navigation are **published**; Site → Routing should include `localhost` and your intended production hostname, with the public hostname selected as canonical when known. Verify the homepage has visible Page Content; if it is empty, add a Content block with a Heading 1 title and publish. Reseeding leaves existing homepages untouched.
 
 ### 4. Validate and run locally
 
@@ -116,7 +116,7 @@ pnpm proti:check
 pnpm dev:web
 ```
 
-Resolve errors and both Smoke readiness warnings, then verify the published homepage at `http://localhost:3000/`. Stop the Web dev server with Ctrl+C before browser tests; Studio may remain running.
+Resolve errors and both Smoke readiness warnings, then verify the published homepage displays visible page content at `http://localhost:3000/` outside Draft Mode. Stop the Web dev server with Ctrl+C before browser tests; Studio may remain running.
 
 If you need a failed check explained, use [Environment Preflight](ENVIRONMENT_PREFLIGHT.md) or [Project Check](PROTI_CHECK.md). **Do not** run `--mode=ci` locally expecting it to read `web/.env.local`: CI mode requires exported Web environment variables.
 

@@ -1,6 +1,6 @@
 # CI and Branch Protection
 
-This guide describes the v0.4 CI workflow and intended branch-protection setup. The current workflow was audited against `.github/workflows/ci.yml`; always confirm ruleset enforcement in GitHub repository settings (the ruleset itself is managed by GitHub, not this Markdown file).
+This guide describes the CI workflow and intended branch-protection setup. The current workflow was audited against `.github/workflows/ci.yml`; always confirm ruleset enforcement in GitHub repository settings (the ruleset itself is managed by GitHub, not this Markdown file).
 
 ## Purpose
 
@@ -139,7 +139,7 @@ The Web application is hosted on Vercel.
 
 GitHub Actions and Vercel use separate environment-variable systems. A value configured as a GitHub secret is not automatically available to Vercel.
 
-The Vercel production project must contain the environment variables required by the Web application, including:
+Configure the following Web settings in Vercel separately. The project ID, dataset and Studio URL are core settings; tokens and signing secrets are supplied for the enabled integrations:
 
 ```text
 NEXT_SANITY_PROJECT_ID
@@ -191,7 +191,20 @@ Commit the new tarball, updated `web/package.json`, and `pnpm-lock.yaml` togethe
 
 ## Independent-project prerequisites
 
-GitHub Actions secrets/variables are set **per repository**, not inherited from the demo or Vercel. The published Sanity Site must include `localhost` and a published default-locale homepage for smoke tests. Fixture visuals do not need CMS pages. See [the smoke checklist](PROJECT_INITIALIZATION.md#7-verify-ci-smoke-tests) and run local smoke before pushing. A homepage-only project is sufficient; leave optional route variables blank. New projects should run `pnpm proti:visual:init` once and commit **their own** desktop/mobile baselines before requiring visual CI. The Studio job must not pass `SANITY_STUDIO_PREVIEW_URL=http://localhost:3000` in CI; the tracked `studio/.env.production` controls Production Presentation.
+GitHub Actions secrets/variables are set **per repository**, not inherited from the demo, local dotenv files or Vercel. Configure them at **Settings → Secrets and variables → Actions**, using the six names referenced by `.github/workflows/ci.yml`:
+
+| GitHub tab | Repository entry           | Value                                                                                                 |
+| ---------- | -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Secrets    | `NEXT_SANITY_PROJECT_ID`   | Required project ID; non-secret configuration stored as a secret because the workflow reads it there. |
+| Secrets    | `SANITY_API_READ_TOKEN`    | Optional dedicated Viewer token, if CI needs it.                                                      |
+| Secrets    | `SANITY_API_WRITE_TOKEN`   | Optional dedicated write token, only if CI needs it.                                                  |
+| Secrets    | `SANITY_REVALIDATE_SECRET` | Optional signing secret, only if CI needs it.                                                         |
+| Variables  | `NEXT_SANITY_DATASET`      | Dataset; falls back to `production`.                                                                  |
+| Variables  | `NEXT_SANITY_STUDIO_URL`   | Deployed Studio URL; falls back to `http://localhost:3333` until known.                               |
+
+Use your project's own values. The Studio job maps `NEXT_SANITY_PROJECT_ID` and `NEXT_SANITY_DATASET` to its own environment names and supplies `SANITY_STUDIO_TITLE`; no separate Studio repository entries are needed. The current workflow does not read Poll or Form configuration, and the CLI-only seed token must never be added to CI. Configure production settings separately using [Deployment](DEPLOYMENT.md).
+
+The published Sanity Site must include `localhost` and a published default-locale homepage with visible Page Content for smoke tests. Fixture visuals do not need CMS pages. See [the smoke checklist](PROJECT_INITIALIZATION.md#7-verify-ci-smoke-tests) and run local smoke before pushing. A homepage-only project with visible content is sufficient; leave optional route variables blank. New projects should run `pnpm proti:visual:init` once and commit **their own** desktop/mobile baselines before requiring visual CI. The Studio job must not pass `SANITY_STUDIO_PREVIEW_URL=http://localhost:3000` in CI; the tracked `studio/.env.production` controls Production Presentation.
 
 Source checkout safety is protected by `git config --local proti.sourceRepository true` and the guarded `proti:init --new-project` flow; source and independent sites must retain separate Git histories.
 
