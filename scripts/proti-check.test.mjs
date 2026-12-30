@@ -290,8 +290,12 @@ async function startSanity({
   site,
   status = 200,
   defaultHomepageId = "home-en",
+  defaultHomepageSectionCount = 1,
 } = {}) {
   const requests = [];
+  const defaultHomepage = defaultHomepageId
+    ? { _id: defaultHomepageId, sectionCount: defaultHomepageSectionCount }
+    : null;
 
   const server = http.createServer(async (request, response) => {
     let body = "";
@@ -325,7 +329,7 @@ async function startSanity({
                       domains: ["localhost", "example.com"],
                       canonicalDomain: "localhost",
                       defaultLocale: "en-us",
-                      defaultHomepageId,
+                      defaultHomepage,
                       locales: [
                         {
                           code: "en-us",
@@ -337,7 +341,7 @@ async function startSanity({
                         },
                       ],
                     }
-                  : site && { defaultHomepageId, ...site },
+                  : site && { defaultHomepage, ...site },
             }
           : {
               error: {
@@ -408,6 +412,7 @@ test("healthy setup passes", async () => {
     assert.match(request.body.query, /site\._ref == \^\._id/);
     assert.match(request.body.query, /locale == \^\.defaultLocale/);
     assert.match(request.body.query, /isHomepage == true/);
+    assert.match(request.body.query, /count\(coalesce\(sections, \[\]\)\)/);
 
     assert.match(result.stdout, /✓ Supported locales — en-us, es-us/);
 
@@ -500,6 +505,25 @@ test("missing published default-locale homepage warns without blocking site-only
       /! Smoke homepage.*pnpm proti:seed --starter-content/,
     );
     assert.match(result.stdout, /Proti is ready with 1 warning/);
+  } finally {
+    await sanity.close();
+    await removeRepo(repo);
+  }
+});
+
+test("published homepage with no Page Content warns before smoke tests", async () => {
+  const { repo } = await createRepo();
+  const sanity = await startSanity({ defaultHomepageSectionCount: 0 });
+  try {
+    const result = await runCheck({ repo, baseUrl: sanity.baseUrl });
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(
+      result.stdout,
+      /! Smoke homepage.*no Page Content.*add a Content block.*publish/,
+    );
+    assert.doesNotMatch(result.stdout, /✓ Smoke homepage/);
+    assert.match(result.stdout, /Proti is ready with 1 warning/);
+    assert.equal(sanity.requests.length, 1);
   } finally {
     await sanity.close();
     await removeRepo(repo);

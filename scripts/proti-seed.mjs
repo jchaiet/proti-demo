@@ -110,7 +110,7 @@ function parseArguments(argv) {
 
   if (args.has("--help") || args.has("-h")) {
     console.log(
-      `\nProti seed\n\nUsage:\n  pnpm proti:seed\n  pnpm proti:seed --starter-content\n\nOptions:\n  --starter-content  Also create a minimal Home, Header, Footer, and Navigation Set for the default locale.\n`,
+      `\nProti seed\n\nUsage:\n  pnpm proti:seed\n  pnpm proti:seed --starter-content\n\nOptions:\n  --starter-content  Also create a minimal Home with a welcome section, Header, Footer, and Navigation Set for the default locale.\n`,
     );
     process.exit(0);
   }
@@ -231,7 +231,34 @@ function buildStarterDocuments({ siteId, site, existing }) {
         site: siteReference,
         locale,
         isHomepage: true,
-        sections: [],
+        sections: [
+          {
+            _key: "starter-welcome",
+            _type: "contentBlock",
+            layout: "default",
+            alignment: "left",
+            mediaType: "none",
+            heading: {
+              _type: "sectionHeading",
+              title: [
+                {
+                  _key: "welcome-title",
+                  _type: "block",
+                  style: "h1",
+                  markDefs: [],
+                  children: [
+                    {
+                      _key: "welcome-title-text",
+                      _type: "span",
+                      marks: [],
+                      text: `Welcome to ${site.name}`,
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
       },
     },
     {
@@ -501,6 +528,10 @@ async function seedStarterContent({
       `${hasSiteDefaultNavigation ? "Existing" : "Assigned"}: Site default navigation (${navigationSet.id})`,
     );
   }
+
+  console.log(
+    "In Studio, verify the published Home contains visible Page Content before smoke tests. Existing homepages are not modified; add a Content block and publish if empty.",
+  );
 
   if (missing.length === 0 && hasSiteDefaultNavigation) {
     console.log("Starter content already exists. No changes were made.");

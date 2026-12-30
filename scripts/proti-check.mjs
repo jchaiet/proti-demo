@@ -291,12 +291,15 @@ async function checkSanitySite({ config, webEnv }) {
           canonicalDomain,
           defaultLocale,
           locales[]{code, label},
-          "defaultHomepageId": *[
+          "defaultHomepage": *[
             _type == "page" &&
             site._ref == ^._id &&
             locale == ^.defaultLocale &&
             isHomepage == true
-          ][0]._id
+          ][0]{
+            _id,
+            "sectionCount": count(coalesce(sections, []))
+          }
         }`,
         params: {
           id: documentId,
@@ -399,13 +402,18 @@ async function checkSanitySite({ config, webEnv }) {
     );
   }
 
-  if (site.defaultHomepageId) {
-    pass("Smoke homepage", `Published homepage for ${site.defaultLocale}.`);
-  } else {
+  if (!site.defaultHomepage?._id) {
     warn(
       "Smoke homepage",
       'No published homepage for this Site and its default locale. Run "pnpm proti:seed --starter-content" or publish a Page with Routing > Homepage enabled and the correct Site and Locale before smoke tests.',
     );
+  } else if (site.defaultHomepage.sectionCount === 0) {
+    warn(
+      "Smoke homepage",
+      "Published homepage has no Page Content. In Studio, add a Content block with a visible title and publish; reseeding does not modify an existing homepage.",
+    );
+  } else {
+    pass("Smoke homepage", `Published homepage for ${site.defaultLocale}.`);
   }
 
   if (

@@ -136,7 +136,15 @@ test("fresh clone uses generic defaults and language-region locales", async () =
       result.stdout,
       /Routing > Homepage enabled.*exact default locale/,
     );
+    assert.match(result.stdout, /Home with a welcome section/);
+    assert.match(
+      result.stdout,
+      /add a Content block, enter a Heading > Title using Heading 1, and publish/,
+    );
+    assert.match(result.stdout, /Reseeding never changes an existing homepage/);
     assert.match(result.stdout, /Smoke Site domain \/ Smoke homepage warnings/);
+    assert.match(result.stdout, /empty <main><\/main> or main is not visible/);
+    assert.match(result.stdout, /publish, rebuild and rerun smoke/);
     assert.match(
       result.stdout,
       /playwright install --with-deps chromium firefox/,
@@ -152,6 +160,36 @@ test("fresh clone uses generic defaults and language-region locales", async () =
     );
     assert.match(result.stdout, /Leave optional E2E_\*_PATH entries unset/);
     assert.match(result.stdout, /GitHub Actions secrets\/variables/);
+    const ciSetup = result.stdout.slice(
+      result.stdout.indexOf("10. Prepare your independent GitHub repository"),
+      result.stdout.indexOf("11. Deploy Web and Studio"),
+    );
+    const secretList = ciSetup.slice(
+      ciSetup.indexOf("Secrets tab > New repository secret:"),
+      ciSetup.indexOf("Variables tab > New repository variable:"),
+    );
+    const variableList = ciSetup.slice(
+      ciSetup.indexOf("Variables tab > New repository variable:"),
+      ciSetup.indexOf("Only the project ID is mandatory"),
+    );
+    const entryNames = (section) =>
+      [...section.matchAll(/^     - ([A-Z_]+):/gm)].map((match) => match[1]);
+    assert.deepEqual(entryNames(secretList), [
+      "NEXT_SANITY_PROJECT_ID",
+      "SANITY_API_READ_TOKEN",
+      "SANITY_API_WRITE_TOKEN",
+      "SANITY_REVALIDATE_SECRET",
+    ]);
+    assert.deepEqual(entryNames(variableList), [
+      "NEXT_SANITY_DATASET",
+      "NEXT_SANITY_STUDIO_URL",
+    ]);
+    assert.match(
+      ciSetup,
+      /No separate SANITY_STUDIO_PROJECT_ID, SANITY_STUDIO_DATASET or SANITY_STUDIO_TITLE repository entries are needed/,
+    );
+    assert.match(ciSetup, /current CI workflow does not read them/);
+    assert.match(ciSetup, /Do not add the seed token/);
     assert.match(
       result.stdout,
       /Values in \[brackets\] are defaults; press Enter to accept them/,
@@ -255,11 +293,13 @@ test("fresh clone uses generic defaults and language-region locales", async () =
       "6. Start Studio and verify published content",
       "pnpm dev:studio",
       "Routing > Homepage enabled",
+      "In the homepage Page Content",
       "7. Verify the Web app locally",
       "Stop the Web dev server with Ctrl+C",
       "8. Create project-owned visual screenshot baselines",
       "pnpm proti:visual:init",
       "9. Run CMS-backed smoke tests before pushing",
+      "Confirm the homepage has visible published content before building",
       "PROTI_VISUAL_FIXTURES=0 pnpm --dir web build",
       "E2E_HOME_PATH=/ pnpm --dir web test:e2e:smoke",
       "10. Prepare your independent GitHub repository",

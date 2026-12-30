@@ -147,21 +147,21 @@ The read token enables Draft Mode / Visual Editing. The write token is only need
 
 The initializer writes the local files, not the GitHub or Vercel environment. Use the **same Sanity project and dataset** throughout. A dash means the setting does not belong there.
 
-| Setting                                                                                          | Required when                              | Local file                                                     | GitHub Actions                                     | Vercel Web                                           | Sanity / Studio hosting                                                                                                    |
-| ------------------------------------------------------------------------------------------------ | ------------------------------------------ | -------------------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_SANITY_PROJECT_ID`, `NEXT_SANITY_DATASET`, `NEXT_SANITY_STUDIO_URL`                        | Core Web                                   | `web/.env.local`                                               | Configure for Web jobs                             | Configure for Web; use deployed Studio URL           | —                                                                                                                          |
-| `SANITY_STUDIO_PROJECT_ID`, `SANITY_STUDIO_DATASET`, `SANITY_STUDIO_TITLE`                       | Core Studio (title optional)               | `studio/.env.local`                                            | Configure for Studio jobs                          | —                                                    | Supply to the Studio build/deploy                                                                                          |
-| `SANITY_STUDIO_APP_ID`                                                                           | Optional Studio deployment ID              | `studio/.env.local`                                            | Only if the workflow needs it                      | —                                                    | Your own Studio App ID, not a token                                                                                        |
-| `SANITY_STUDIO_PREVIEW_URL`                                                                      | Presentation; production URL before launch | Tracked `studio/.env.development` and `studio/.env.production` | Use tracked production file; no localhost override | —                                                    | Studio production build uses final HTTPS Web origin                                                                        |
-| `SANITY_API_SEED_TOKEN`                                                                          | Seeding starter content                    | Root `.env.local` only                                         | **Never**                                          | **Never**                                            | Create separate Editor token in Sanity Manage; never embed in Studio                                                       |
-| `SANITY_API_READ_TOKEN`                                                                          | Optional Draft Mode / Visual Editing       | `web/.env.local`                                               | Viewer secret if Web workflow requires it          | Viewer secret if preview enabled                     | Create dedicated Viewer token in Sanity Manage                                                                             |
-| `SANITY_API_WRITE_TOKEN`                                                                         | Optional Polls                             | `web/.env.local`                                               | Only if explicitly needed by workflow/tests        | Editor-capable secret if Polls enabled               | Create dedicated Poll token in Sanity Manage                                                                               |
-| `SANITY_REVALIDATE_SECRET`                                                                       | Before production signed revalidation      | `web/.env.local`                                               | Only if needed by workflow/tests                   | Production secret                                    | Match Vercel value in webhook Secret field; see [Deployment](DEPLOYMENT.md#4-configure-signed-sanity-publish-revalidation) |
-| `POLL_VISITOR_SECRET`, `POLL_ALLOWED_ORIGINS`                                                    | Optional Polls                             | `web/.env.local`; local Web origin                             | Only if needed by workflow/tests                   | Stable production secret + exact public Web origins  | —                                                                                                                          |
-| `FORM_WEBHOOK_URL`, `FORM_WEBHOOK_SECRET` or `FORM_WEBHOOK_DESTINATIONS`; `FORM_ALLOWED_ORIGINS` | Optional Forms                             | `web/.env.local`                                               | Only if needed by workflow/tests                   | Server-side destination settings and trusted origins | Studio can have optional public destination labels only                                                                    |
-| `PROTI_VISUAL_FIXTURES`                                                                          | Test tooling only                          | Set in the invoking command                                    | Separate build modes: smoke `0`, visual `1`        | **Never enable**                                     | —                                                                                                                          |
+| Setting                                                                                          | Required when                              | Local file                                                     | GitHub Actions                                                              | Vercel Web                                           | Sanity / Studio hosting                                                                                                    |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------ | -------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_SANITY_PROJECT_ID`, `NEXT_SANITY_DATASET`, `NEXT_SANITY_STUDIO_URL`                        | Core Web                                   | `web/.env.local`                                               | Project ID: repository secret; dataset and Studio URL: repository variables | Configure for Web; use deployed Studio URL           | —                                                                                                                          |
+| `SANITY_STUDIO_PROJECT_ID`, `SANITY_STUDIO_DATASET`, `SANITY_STUDIO_TITLE`                       | Core Studio (title optional)               | `studio/.env.local`                                            | Derived from Web settings; title supplied by CI                             | —                                                    | Supply to the Studio build/deploy                                                                                          |
+| `SANITY_STUDIO_APP_ID`                                                                           | Optional Studio deployment ID              | `studio/.env.local`                                            | Not used by current CI                                                      | —                                                    | Your own Studio App ID, not a token                                                                                        |
+| `SANITY_STUDIO_PREVIEW_URL`                                                                      | Presentation; production URL before launch | Tracked `studio/.env.development` and `studio/.env.production` | Use tracked production file; no localhost override                          | —                                                    | Studio production build uses final HTTPS Web origin                                                                        |
+| `SANITY_API_SEED_TOKEN`                                                                          | Seeding starter content                    | Root `.env.local` only                                         | **Never**                                                                   | **Never**                                            | Create separate Editor token in Sanity Manage; never embed in Studio                                                       |
+| `SANITY_API_READ_TOKEN`                                                                          | Optional Draft Mode / Visual Editing       | `web/.env.local`                                               | Optional repository secret; only if needed by CI                            | Viewer secret if preview enabled                     | Create dedicated Viewer token in Sanity Manage                                                                             |
+| `SANITY_API_WRITE_TOKEN`                                                                         | Optional Polls                             | `web/.env.local`                                               | Optional repository secret; only if needed by CI                            | Editor-capable secret if Polls enabled               | Create dedicated Poll token in Sanity Manage                                                                               |
+| `SANITY_REVALIDATE_SECRET`                                                                       | Before production signed revalidation      | `web/.env.local`                                               | Optional repository secret; only if needed by CI                            | Production secret                                    | Match Vercel value in webhook Secret field; see [Deployment](DEPLOYMENT.md#4-configure-signed-sanity-publish-revalidation) |
+| `POLL_VISITOR_SECRET`, `POLL_ALLOWED_ORIGINS`                                                    | Optional Polls                             | `web/.env.local`; local Web origin                             | Not used by current CI                                                      | Stable production secret + exact public Web origins  | —                                                                                                                          |
+| `FORM_WEBHOOK_URL`, `FORM_WEBHOOK_SECRET` or `FORM_WEBHOOK_DESTINATIONS`; `FORM_ALLOWED_ORIGINS` | Optional Forms                             | `web/.env.local`                                               | Not used by current CI                                                      | Server-side destination settings and trusted origins | Studio can have optional public destination labels only                                                                    |
+| `PROTI_VISUAL_FIXTURES`                                                                          | Test tooling only                          | Set in the invoking command                                    | Separate build modes: smoke `0`, visual `1`                                 | **Never enable**                                     | —                                                                                                                          |
 
-Configure GitHub values at **Settings → Secrets and variables → Actions** in the new repository, using the actual secret/variable names referenced by `.github/workflows/ci.yml`. The table lists environment names consumed by Web/Studio, which may differ from the workflow's repository-secret names. Configure production Web independently in Vercel's project environment settings. Do not grant tokens extra permissions or populate a disabled feature just to silence optional warnings.
+Configure GitHub values at **Settings → Secrets and variables → Actions** in the new repository. Use the repository names listed in [first-push step 2](#8-first-push-to-your-independent-github-repository), not separate Studio environment names. The workflow maps the Web project ID/dataset into the Studio job. Configure production Web independently in Vercel's project environment settings. Do not grant tokens extra permissions or populate a disabled feature just to silence optional warnings.
 
 Never copy secrets to `SANITY_STUDIO_*` or `NEXT_PUBLIC_*` settings. Studio build configuration is browser-visible; the dedicated Viewer token for authenticated preview is deliberately shared with authorized Draft Mode browsers. Never deploy the seed token. For the complete inventory, see [Environment Inventory](ENVIRONMENT_INVENTORY.md) and [Sanity token permissions](SANITY_TOKEN_PERMISSIONS.md).
 
@@ -241,18 +241,18 @@ This ensures the Site exists and then creates a minimal usable structure for the
 
 ```text
 <default locale>
-├── Home
+├── Home (welcome Content block)
 ├── Default Header
 ├── Default Footer
 └── Default Navigation
 ```
 
-Starter content is deliberately minimal. It does not create demo articles, authors, taxonomy, marketing copy, or translated duplicates.
+Starter content is deliberately minimal. A newly seeded Home contains one editable Content block with a Heading 1 welcome title and no external media. Replace or translate that placeholder in Studio. The seed does not create demo articles, authors, taxonomy, marketing copy, or translated duplicates.
 
 The operation is non-destructive:
 
 - existing documents are not replaced
-- an existing homepage for the Site + default locale is reused
+- an existing homepage for the Site + default locale is reused unchanged, even if its Page Content is empty
 - matching `default-header`, `default-footer`, and `default` navigation documents are reused
 - newly seeded documents use deterministic IDs
 - `createIfNotExists` is used for new documents
@@ -275,7 +275,13 @@ After seeding, start Studio from the root:
 pnpm dev:studio
 ```
 
-Open the displayed URL (normally `http://localhost:3333`) and ensure the Site and default-locale homepage are **published**. A draft-only homepage will not resolve for ordinary Web visitors. Run the following in a separate terminal:
+Open the displayed URL (normally `http://localhost:3333`) and ensure the Site and default-locale homepage are **published**. A draft-only homepage will not resolve for ordinary Web visitors.
+
+- Open the homepage's **Page Content** and verify that it includes a visible Content block (the newly seeded Home includes a welcome title).
+- For a previously seeded or manually created empty homepage, add a **Content** block, enter a **Heading → Title** using Heading 1, and publish. Rerunning the seed will not modify an existing homepage.
+- The homepage must display actual page content; a header and footer alone are insufficient for smoke tests.
+
+Run the following in a separate terminal:
 
 ```bash
 pnpm proti:check
@@ -290,7 +296,7 @@ The check is read-only. It uses `SANITY_API_READ_TOKEN` if present, otherwise an
 - required token/secret presence
 - Sanity connectivity
 - published Site identity, canonical domain, and locale configuration
-- published Site includes the CI hostname and has a published default-locale homepage
+- published Site includes the CI hostname and has a published default-locale homepage with at least one Page Content section (this does not prove the section renders visibly)
 
 Because starter content is optional, missing starter documents do not make `proti:check` fail. Resolve **Smoke Site domain** and **Smoke homepage** warnings before running CI.
 
@@ -309,7 +315,7 @@ Studio  http://localhost:3333
 Web     http://localhost:3000
 ```
 
-Use `localhost` for the local Site domain. Confirm the published homepage loads at `http://localhost:3000/` outside Draft Mode; a 404 requires correcting Site/domain/homepage configuration. Stop the Web dev server with Ctrl+C before running browser tests so their own server can bind port 3000. Studio may remain open.
+Use `localhost` for the local Site domain. Confirm the published homepage loads at `http://localhost:3000/` outside Draft Mode and displays its page content. A 404 requires correcting Site/domain/homepage configuration; a blank main area requires adding visible content and publishing. Stop the Web dev server with Ctrl+C before running browser tests so their own server can bind port 3000. Studio may remain open.
 
 Install both Playwright browsers:
 
@@ -339,7 +345,7 @@ See [Visual CI](VISUAL_CI.md) and [Testing](TESTING.md).
 
 ## 7. Verify CI smoke tests
 
-A homepage-only site is sufficient. Smoke tests use the real published Site at
+A homepage-only site with visible published Page Content is sufficient. Smoke tests use the real published Site at
 `http://localhost:3000/`, independently of Vercel and the visual fixtures.
 
 1. In Studio, open the **Site → Routing → Domains** list. Include the exact
@@ -352,8 +358,15 @@ A homepage-only site is sufficient. Smoke tests use the real published Site at
    Home, a draft, or a homepage for another locale does not satisfy `/`.
    If you have not created a homepage, use
    `pnpm proti:seed --starter-content` and verify the published result.
+   In **Page Content**, ensure there is at least one visible block. The new
+   starter Home contains a welcome title. If the existing Home is empty,
+   add a Content block with a Heading 1 title and publish. The seed will
+   not populate an existing homepage.
 3. Run `pnpm proti:check`. Resolve its **Smoke Site domain** and
-   **Smoke homepage** warnings. Ensure GitHub Actions uses the new project's
+   **Smoke homepage** warnings. A published homepage with zero sections
+   warns even if the page route resolves. A nonempty section array does not
+   guarantee visible content, so also check the homepage in the browser.
+   Ensure GitHub Actions uses the new project's
    `NEXT_SANITY_PROJECT_ID`, `NEXT_SANITY_DATASET` and
    `NEXT_SANITY_STUDIO_URL` (set them in the repository secrets/variables
    referenced by the workflow, separately from Vercel). The normal public
@@ -382,6 +395,13 @@ A homepage-only site is sufficient. Smoke tests use the real published Site at
    is separate: its normal build-mode/viewport skips are expected, and passing
    it does not prove that `/` resolves.
 
+**Troubleshooting empty homepage:** A homepage can return HTTP 200 and still fail
+the smoke assertions for a visible `main` element, including the initial
+same-origin CSP framing check. If the report shows `<main></main>` or a
+hidden `main`, open the homepage in Studio, add or fix a visible Content
+block, and publish. Rebuild without fixtures and rerun the smoke suite.
+Do not weaken the visibility assertion or disable CSP.
+
 **Troubleshooting HTTP 404:** `/api/health` can return 200 while `/` returns 404. If homepage and CSP browser tests all fail at their initial homepage
 request, fix Site/domain/locale/publication or CI project/dataset alignment
 first. Do not disable CSP or skip homepage tests. If local smoke passes but
@@ -397,7 +417,7 @@ dotenv files. Rerun the failed GitHub Actions job after resolving the issue.
 | `pnpm proti:env:check`              | **Environment preflight passed.** Zero errors; optional warnings for disabled features are acceptable. No live Sanity check yet.                             |
 | `pnpm proti:seed --starter-content` | Starter content seed completes, or reports existing content. Verify it in Studio, including publication.                                                     |
 | `pnpm proti:check`                  | **Proti is ready.** or ready with warnings. Resolve all errors and both Smoke warnings; missing fixture baselines are expected before visual initialization. |
-| Local `/`                           | Published homepage renders without Draft Mode. `/api/health` alone is insufficient.                                                                          |
+| Local `/`                           | Published homepage renders visible page content without Draft Mode. `/api/health` alone is insufficient.                                                     |
 | `pnpm proti:visual:init`            | **Deterministic fixture visual baselines generated.** Required PNGs present and reviewed. Mode/viewport skips can be normal.                                 |
 | `pnpm verify:quick`                 | **Verification complete**; every planned check passes (run before the normal production build and smoke).                                                    |
 | Normal Web build + smoke            | Production build succeeds with fixtures disabled; zero failures in all required browser tests.                                                               |
@@ -418,7 +438,20 @@ Use these steps only for a freshly initialized independent project. If you alrea
 
    Replace placeholders. Skip `git remote add` if a correct origin already exists. Expect only your independent repository, not the starter remote.
 
-2. Configure GitHub Actions secrets/variables for your own project **before the first push**; see the [environment variable matrix](#environment-variable-matrix) and [CI guide](CI_BRANCH_PROTECTION.md). Do not add the seed token.
+2. Before the first push, open the new repository's **Settings → Secrets and variables → Actions**. The current `.github/workflows/ci.yml` reads these six repository entry names:
+
+   **Secrets tab → New repository secret**
+   - `NEXT_SANITY_PROJECT_ID` — required; your new Sanity project ID (not itself a credential, but CI reads it from secrets).
+   - `SANITY_API_READ_TOKEN` — optional dedicated Viewer token if CI needs authenticated read access.
+   - `SANITY_API_WRITE_TOKEN` — optional dedicated write token, only if CI needs it.
+   - `SANITY_REVALIDATE_SECRET` — optional signing secret, only if CI needs it.
+
+   **Variables tab → New repository variable**
+   - `NEXT_SANITY_DATASET` — your dataset (defaults to `production`).
+   - `NEXT_SANITY_STUDIO_URL` — your deployed Studio URL, or `http://localhost:3333` until known (the workflow default).
+
+   Use the new project's own values, not demo credentials. The three feature secrets are optional for baseline CI; do not add unused credentials. The Studio job derives its project ID/dataset from the Web settings and supplies its title, so no separate `SANITY_STUDIO_PROJECT_ID`, `SANITY_STUDIO_DATASET` or `SANITY_STUDIO_TITLE` repository entries are needed. Do not add the seed token, Poll or Form settings to the current workflow. Configure enabled features independently in the local/deployed Web environment. See the [environment variable matrix](#environment-variable-matrix) and [CI guide](CI_BRANCH_PROTECTION.md).
+
 3. Verify local secrets are ignored, and review all changes:
 
    ```bash

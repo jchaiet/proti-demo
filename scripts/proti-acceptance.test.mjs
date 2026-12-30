@@ -199,7 +199,7 @@ async function startMockSanity() {
           json(response, { references, resolved });
           return;
         }
-        if (query.includes('"defaultHomepageId"')) {
+        if (query.includes('"defaultHomepage"')) {
           const homepage = [...documents.values()].find(
             (doc) =>
               doc._type === "page" &&
@@ -210,7 +210,15 @@ async function startMockSanity() {
           );
           json(
             response,
-            site && { ...site, defaultHomepageId: homepage?._id ?? null },
+            site && {
+              ...site,
+              defaultHomepage: homepage
+                ? {
+                    _id: homepage._id,
+                    sectionCount: (homepage.sections ?? []).length,
+                  }
+                : null,
+            },
           );
           return;
         }
@@ -467,11 +475,18 @@ test(
       assert.ok(site, "Site should be created by seed");
       assert.deepEqual(site.domains, ["sample.example.com", "localhost"]);
       assert.equal(site.canonicalDomain, "sample.example.com");
-      assert.ok(
-        [...sanity.documents.values()].some(
-          (doc) => doc._type === "page" && doc.isHomepage,
-        ),
+      const homepage = [...sanity.documents.values()].find(
+        (doc) => doc._type === "page" && doc.isHomepage,
       );
+      assert.ok(homepage, "Homepage should be created by seed");
+      assert.equal(homepage.sections.length, 1);
+      assert.equal(homepage.sections[0]._type, "contentBlock");
+      assert.equal(homepage.sections[0].heading.title[0].style, "h1");
+      assert.match(
+        homepage.sections[0].heading.title[0].children[0].text,
+        /^Welcome to /,
+      );
+      const originalHomepage = structuredClone(homepage);
       assert.ok(
         [...sanity.documents.values()].some(
           (doc) => doc._type === "navigationSet",
@@ -489,6 +504,8 @@ test(
         "Repeated seed must not duplicate content",
       );
 
+      assert.deepEqual(sanity.documents.get(homepage._id), originalHomepage);
+
       const checkBeforeVisual = await runProject(repo, "proti-check.mjs", {
         env: {
           NODE_ENV: "test",
@@ -503,6 +520,7 @@ test(
         0,
         checkBeforeVisual.stdout + checkBeforeVisual.stderr,
       );
+      assert.match(checkBeforeVisual.stdout, /✓ Smoke homepage/);
       assert.match(checkBeforeVisual.stdout, /Visual baselines.*Missing/);
       assert.doesNotMatch(checkBeforeVisual.stdout, /✗ /);
 
