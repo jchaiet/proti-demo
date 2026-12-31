@@ -20,11 +20,12 @@ import { SANITY_RESPONSIVE_WIDTHS } from "@/cms/resolvers/image-widths";
 import { CARD_IMAGE_PRESET_SIZE } from "@/cms/resolvers/image-presets";
 import {
   getLocalePrefix,
-  normalizePublicDomain,
+  getSiteOrigin,
   prefixPublicPath,
   publicUrlsMatch,
 } from "@/lib/routing/public-url";
 import { CONTENT_ROUTE_PREFIXES } from "@/lib/routing/route-shapes";
+import { buildPublicPagePath } from "@/lib/routing/page-path";
 import { buildTaxonomySegments } from "@/lib/routing/taxonomy-segments";
 import { extractVisibleText } from "@/cms/search/visible-text";
 import {
@@ -112,6 +113,7 @@ interface SearchSiteSettings {
   canonicalDomain?: string;
 
   defaultLocale: string;
+  locales?: Array<{ code?: string }>;
 
   defaultIndexing?: "index" | "noindex";
 }
@@ -201,71 +203,6 @@ function tokenizeQuery(query: string): string[] {
     .split(/[\s.,/#!$%^&*;:{}=\-_`~()?[\]"'<>|\\]+/)
     .map((token) => token.trim())
     .filter(Boolean);
-}
-
-// Preserve Search's existing first-domain and loopback-prefix policy.
-// Sitemap/metadata use getSiteOrigin from public-url.ts instead.
-function getSearchSiteOrigin(site: SearchSiteSettings): string | null {
-  const domain = normalizePublicDomain(
-    site.canonicalDomain ?? site.domains?.[0],
-  );
-
-  if (!domain) {
-    return null;
-  }
-
-  const isLocal =
-    domain.startsWith("localhost") ||
-    domain.startsWith("127.0.0.1") ||
-    domain.startsWith("[::1]");
-
-  return `${isLocal ? "http" : "https"}://${domain}`;
-}
-
-function buildPagePath(
-  page: RawSearchDocument,
-  pagesById: Map<string, RawSearchDocument>,
-): string | null {
-  if (page.isHomepage) {
-    return "/";
-  }
-
-  const segments: string[] = [];
-  const visited = new Set<string>();
-
-  let current: RawSearchDocument | undefined = page;
-
-  while (current) {
-    const id = cleanId(current._id);
-
-    if (!id || visited.has(id)) {
-      return null;
-    }
-
-    visited.add(id);
-
-    if (!current.isHomepage) {
-      if (!current.slug) {
-        return null;
-      }
-
-      segments.unshift(current.slug);
-    }
-
-    const parentId = cleanId(current.parentId);
-
-    if (!parentId) {
-      break;
-    }
-
-    current = pagesById.get(parentId);
-
-    if (!current) {
-      return null;
-    }
-  }
-
-  return `/${segments.join("/")}`;
 }
 
 function isIndexable(
@@ -597,7 +534,7 @@ function* prepareSearchDocuments({
   locale: string;
   respectSeoVisibility: boolean;
 }): Generator<PreparedSearchDocument> {
-  const origin = getSearchSiteOrigin(site);
+  const origin = getSiteOrigin(site.domains, site.canonicalDomain);
   const localePrefix = getLocalePrefix(locale, site.defaultLocale);
   const pagesById = new Map(
     documents
@@ -619,7 +556,7 @@ function* prepareSearchDocuments({
     let href: string | null = null;
 
     if (document._type === "page") {
-      const pagePath = buildPagePath(document, pagesById);
+      const pagePath = buildPublicPagePath(document, pagesById, locale, site);
 
       if (!pagePath) {
         continue;

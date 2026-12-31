@@ -457,6 +457,22 @@ it("omits Page routes that cannot resolve under the runtime route contract", asy
   expect(urls).not.toContain("https://example.com/blog/article");
 });
 
+it("omits default-locale Page paths shadowed by a configured locale prefix", async () => {
+  state.pages = [
+    { _id: "shadowed-root", locale: "en-us", slug: "es-us" },
+    {
+      _id: "shadowed-child",
+      locale: "en-us",
+      slug: "products",
+      parentId: "shadowed-root",
+    },
+    { _id: "normal-prefixed", locale: "es-us", slug: "en-us" },
+  ];
+
+  const urls = (await buildSiteSitemap("example.com")).map(({ url }) => url);
+  expect(urls).toEqual(["https://example.com/es-us/en-us"]);
+});
+
 it("deduplicates accidental duplicate URLs", async () => {
   state.blogs = [
     {

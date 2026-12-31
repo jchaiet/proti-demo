@@ -81,7 +81,45 @@ export async function validatePageSlug(
     },
   )
 
-  return duplicateCount === 0
-    ? true
-    : 'Another Page with this URL Segment already exists beneath the same Parent.'
+  if (duplicateCount !== 0) {
+    return 'Another Page with this URL Segment already exists beneath the same Parent.'
+  }
+
+  if (!parentId) {
+    const routing = await context
+      .getClient({apiVersion: API_VERSION})
+      .withConfig({perspective: 'drafts'})
+      .fetch<{defaultLocale?: string; locales?: Array<{code?: string}>} | null>(
+        '*[_type == "site" && _id == $siteId][0]{defaultLocale, locales[]{code}}',
+        {siteId},
+      )
+
+    if (
+      routing?.defaultLocale === locale &&
+      (slug === locale || routing.locales?.some(({code}) => code === slug))
+    ) {
+      return 'A default-Locale root Page URL Segment cannot match a configured Site Locale.'
+    }
+
+    // Renaming a root Page with children to a reserved listing would hide
+    // the children behind application-owned routes, even if the root is valid.
+    if (documentId && (slug === 'blog' || slug === 'authors')) {
+      const childCount = await client.fetch<number>(
+        `count(*[
+          _type == "page" &&
+          site._ref == $siteId &&
+          locale == $locale &&
+          parent._ref in [$documentId, $draftId] &&
+          isHomepage != true
+        ])`,
+        {siteId, locale, documentId, draftId: draftId(documentId)},
+      )
+
+      if (childCount > 0) {
+        return 'This root URL Segment would place child Pages on reserved Blog or Author routes. Move the children first.'
+      }
+    }
+  }
+
+  return true
 }

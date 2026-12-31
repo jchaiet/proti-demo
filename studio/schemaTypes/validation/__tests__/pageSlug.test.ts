@@ -123,4 +123,35 @@ describe('Page slug validation', () => {
       }),
     )
   })
+  it.each(['en-us', 'es-us'])('rejects a root slug matching configured Locale %s', async (slug) => {
+    const {context} = createValidationContext({
+      document: {_id: 'page-a', site: {_ref: 'site-a'}, locale: 'en-us'},
+      fetchResults: [0, {defaultLocale: 'en-us', locales: [{code: 'en-us'}, {code: 'es-us'}]}],
+    })
+    await expect(validatePageSlug(slug, context)).resolves.toBe(
+      'A default-Locale root Page URL Segment cannot match a configured Site Locale.',
+    )
+  })
+
+  it('allows the same slug in a prefixed non-default Locale', async () => {
+    const {context} = createValidationContext({
+      document: {_id: 'page-a', site: {_ref: 'site-a'}, locale: 'es-us'},
+      fetchResults: [0, {defaultLocale: 'en-us', locales: [{code: 'en-us'}, {code: 'es-us'}]}],
+    })
+    await expect(validatePageSlug('en-us', context)).resolves.toBe(true)
+  })
+
+  it.each(['blog', 'authors'])(
+    'allows an empty root listing but rejects moving children onto %s',
+    async (slug) => {
+      const document = {_id: 'page-a', site: {_ref: 'site-a'}, locale: 'en-us'}
+      const routing = {defaultLocale: 'en-us', locales: [{code: 'en-us'}]}
+      const empty = createValidationContext({document, fetchResults: [0, routing, 0]})
+      await expect(validatePageSlug(slug, empty.context)).resolves.toBe(true)
+      const populated = createValidationContext({document, fetchResults: [0, routing, 1]})
+      await expect(validatePageSlug(slug, populated.context)).resolves.toBe(
+        'This root URL Segment would place child Pages on reserved Blog or Author routes. Move the children first.',
+      )
+    },
+  )
 })

@@ -118,7 +118,8 @@ export const pageType = defineType({
       title: 'URL Segment',
       type: 'string',
       group: 'routing',
-      description: 'This Page’s portion of the URL. Parent paths are added automatically.',
+      description:
+        'This Page’s portion of the URL. Parent paths and Locale prefixes are added automatically. Blog and Author detail paths are reserved; avoid Site Locale codes as default-Locale root segments.',
       hidden: ({document}) => document?.isHomepage === true,
 
       components: {

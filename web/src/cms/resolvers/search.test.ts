@@ -32,6 +32,7 @@ type MockSite = {
   domains: string[];
   canonicalDomain?: string;
   defaultLocale: string;
+  locales?: Array<{ code?: string }>;
   defaultIndexing?: "index" | "noindex";
 };
 
@@ -1296,7 +1297,7 @@ it.each([
   },
 );
 
-it("preserves Search's first-domain fallback rather than the sitemap fallback", async () => {
+it("uses SEO's first valid domain when the canonical domain is blank", async () => {
   installFetchMock({ ...site, canonicalDomain: " ", domains: ["example.com"] });
   documents = [
     {
@@ -1306,23 +1307,81 @@ it("preserves Search's first-domain fallback rather than the sitemap fallback", 
     { ...publishedPage, _id: "no-override", slug: "other" },
   ];
   const response = await searchContent(perspectiveOptions);
-  expect(response.results.map((result) => result.href)).toEqual(["/other"]);
+  expect(response.results.map((result) => result.href)).toEqual([
+    "/nutrition",
+    "/other",
+  ]);
 });
 
-it("preserves Search's existing homepage-ancestor handling and rejects incomplete chains", async () => {
+it("excludes Pages beneath a homepage, with a missing parent, or in a cycle", async () => {
   documents = [
-    { _id: "home", _type: "page", title: "Home", isHomepage: true },
+    {
+      _id: "home",
+      _type: "page",
+      title: "Home",
+      isHomepage: true,
+      locale: "en-us",
+    },
     { ...publishedPage, parentId: "home" },
     { ...publishedPage, _id: "missing", slug: "missing", parentId: "absent" },
     { ...publishedPage, _id: "cycle", slug: "cycle", parentId: "drafts.cycle" },
   ];
-  const response = await searchContent({
-    ...perspectiveOptions,
-    locale: "es-us",
+  const response = await searchContent(perspectiveOptions);
+  expect(response.results).toEqual([]);
+});
+
+it("keeps HTTPS self-canonicals for localhost-prefixed public hostnames", async () => {
+  installFetchMock({
+    ...site,
+    domains: ["localhost.example.com"],
+    canonicalDomain: "localhost.example.com",
   });
-  expect(response.results.map((result) => result.href)).toEqual([
-    "/es-us/nutrition",
-  ]);
+  documents = [
+    {
+      ...publishedPage,
+      seo: { canonicalUrl: "https://localhost.example.com/nutrition" },
+    },
+  ];
+  const response = await searchContent(perspectiveOptions);
+  expect(response.results.map(({ id }) => id)).toEqual([publishedPage._id]);
+});
+
+it("excludes reserved Blog and Author Page routes from Search and editorial lists", async () => {
+  documents = [
+    { ...publishedPage, _id: "blog-root", title: "Blog", slug: "blog" },
+    { ...publishedPage, _id: "author-root", title: "Authors", slug: "authors" },
+    { ...publishedPage, _id: "blog-child", parentId: "blog-root" },
+    { ...publishedPage, _id: "blog-grandchild", parentId: "blog-child" },
+    { ...publishedPage, _id: "author-child", parentId: "author-root" },
+    { ...publishedPage, _id: "search-page", title: "Search", slug: "search" },
+  ];
+  const options = {
+    ...perspectiveOptions,
+    query: "",
+    includeAllOnEmptyQuery: true,
+    types: ["page"] as const,
+  };
+  for (const respectSeoVisibility of [true, false]) {
+    const response = await searchContent({
+      ...options,
+      types: [...options.types],
+      respectSeoVisibility,
+    });
+    expect(response.results.map(({ href }) => href).sort()).toEqual([
+      "/authors",
+      "/blog",
+      "/search",
+    ]);
+  }
+});
+
+it("excludes a default-locale Page whose root segment is a configured locale", async () => {
+  installFetchMock({
+    ...site,
+    locales: [{ code: "en-us" }, { code: "es-us" }],
+  });
+  documents = [{ ...publishedPage, slug: "es-us" }];
+  expect((await searchContent(perspectiveOptions)).results).toEqual([]);
 });
 
 const customSortCases = [

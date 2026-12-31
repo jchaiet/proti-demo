@@ -49,6 +49,63 @@ describe('Page parent validation', () => {
     await expect(validatePageParent({_ref: 'page-parent'}, context)).resolves.toBe(true)
   })
 
+  it.each([
+    ['blog', 1],
+    ['blog', 2],
+    ['authors', 1],
+  ])('rejects a child Page at reserved root %s and parent depth %i', async (slug, depth) => {
+    const common = {site: {_ref: 'site-a'}, locale: 'en-us'}
+    const root = {...common, slug}
+    const {context} = createValidationContext({
+      document: {_id: 'page-child', ...common},
+      fetchResults: depth === 1 ? [root] : [{...common, parent: {_ref: 'root'}}, root],
+    })
+
+    await expect(validatePageParent({_ref: 'page-parent'}, context)).resolves.toBe(
+      'This Page path is reserved for Blog or Author content. Choose another Parent Page.',
+    )
+  })
+
+  it('accepts a nested route whose ancestor is not a reserved root', async () => {
+    const common = {site: {_ref: 'site-a'}, locale: 'en-us'}
+    const {context} = createValidationContext({
+      document: {_id: 'page-child', ...common},
+      fetchResults: [
+        {...common, slug: 'blog', parent: {_ref: 'root'}},
+        {...common, slug: 'products'},
+      ],
+    })
+    await expect(validatePageParent({_ref: 'page-parent'}, context)).resolves.toBe(true)
+  })
+
+  it('rejects a homepage ancestor', async () => {
+    const common = {site: {_ref: 'site-a'}, locale: 'en-us'}
+    const {context} = createValidationContext({
+      document: {_id: 'page-child', ...common},
+      fetchResults: [{...common, isHomepage: true}],
+    })
+    await expect(validatePageParent({_ref: 'home'}, context)).resolves.toBe(
+      'A homepage cannot be a Parent Page. Select another Page or remove the Parent.',
+    )
+  })
+
+  it('rejects a parent under a shadowed default-Locale root', async () => {
+    const common = {site: {_ref: 'site-a'}, locale: 'en-us'}
+    const {context} = createValidationContext({
+      document: {_id: 'page-child', ...common},
+      fetchResults: [
+        {
+          ...common,
+          slug: 'es-us',
+          siteRouting: {defaultLocale: 'en-us', locales: [{code: 'en-us'}, {code: 'es-us'}]},
+        },
+      ],
+    })
+    await expect(validatePageParent({_ref: 'locale-root'}, context)).resolves.toBe(
+      'The root Page URL Segment matches a Site Locale. Choose another Parent Page.',
+    )
+  })
+
   it('rejects a broken Parent reference rather than publishing an unreachable Page', async () => {
     const {context} = createValidationContext({
       document: {

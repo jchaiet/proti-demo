@@ -144,4 +144,5 @@ it("normalizes domain syntax but preserves sitemap fallback and host policy", ()
     "https://localhost.example.com",
   );
   expect(getSiteOrigin(["127.0.0.1:3000"])).toBe("http://127.0.0.1:3000");
+  expect(getSiteOrigin(["[::1]:3000"])).toBe("http://[::1]:3000");
 });

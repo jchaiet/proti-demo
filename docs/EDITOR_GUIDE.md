@@ -15,6 +15,8 @@ The Studio structure groups content by Site and Locale. Before creating content,
 5. Fill out SEO metadata where the Site default is insufficient; check accessibility and heading semantics.
 6. Publish, open the route and verify the content on desktop and mobile.
 
+**Reserved routes:** Root Pages at `/blog`, `/authors` and `/search` are allowed. Blog descendants and direct Author profile paths are reserved for Blog, Taxonomy and Author documents. Do not put child Pages beneath the homepage or use an enabled Site Locale as the root URL Segment in the default locale. Before renaming or moving a Page with children, check the entire resulting path hierarchy. Invalid Page paths are excluded from Search and the sitemap; correct existing conflicts in Studio rather than adding redirects to the wrong content.
+
 ## 3. Create a Blog
 
 Fill Title, Summary, optional **Show Summary in Article**, Featured Image/alt text, Published Date, author and content sections. For reviewed content, use the reviewer/review date and list actual Sources. Set the Site, Locale, Blog slug, taxonomy terms and SEO information. A source citation should refer to a real source; don't fabricate one for schema completeness.

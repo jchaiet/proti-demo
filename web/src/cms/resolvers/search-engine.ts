@@ -7,7 +7,7 @@ import {
   toAbsolutePublicUrl,
 } from "@/lib/routing/public-url";
 import { normalizeRequestHost } from "@/lib/security/request-host";
-import { isReservedPageRoute } from "@/lib/routing/route-shapes";
+import { buildPublicPagePath } from "@/lib/routing/page-path";
 import { buildTaxonomySegments } from "@/lib/routing/taxonomy-segments";
 
 import { PUBLISHED_SANITY_FETCH_OPTIONS } from "@/sanity/cache";
@@ -144,60 +144,6 @@ function canonicalMatches(
   return Boolean(canonical && publicUrlsMatch(canonical, publicUrl));
 }
 
-function buildPagePath(
-  page: SitemapPage,
-  pagesById: Map<string, SitemapPage>,
-): string | null {
-  if (page.isHomepage) {
-    return "/";
-  }
-
-  const segments: string[] = [];
-  const visited = new Set<string>();
-
-  let current: SitemapPage | undefined = page;
-
-  while (current) {
-    const currentId = cleanId(current._id);
-
-    if (current.locale !== page.locale) {
-      return null;
-    }
-
-    if (current !== page && current.isHomepage) {
-      return null;
-    }
-
-    if (!currentId || visited.has(currentId)) {
-      return null;
-    }
-
-    visited.add(currentId);
-
-    if (!current.isHomepage) {
-      if (!current.slug) {
-        return null;
-      }
-
-      segments.unshift(current.slug);
-    }
-
-    const parentId = cleanId(current.parentId);
-
-    if (!parentId) {
-      break;
-    }
-
-    current = pagesById.get(parentId);
-
-    if (!current) {
-      return null;
-    }
-  }
-
-  return `/${segments.join("/")}`;
-}
-
 function toLastModified(value?: string): Date | undefined {
   if (!value) {
     return undefined;
@@ -300,15 +246,9 @@ export async function buildSiteSitemap(
       continue;
     }
 
-    const path = buildPagePath(page, pagesById);
+    const path = buildPublicPagePath(page, pagesById, page.locale, site);
 
     if (!path) {
-      continue;
-    }
-
-    const segments = path.split("/").filter(Boolean);
-
-    if (isReservedPageRoute(segments)) {
       continue;
     }
 
