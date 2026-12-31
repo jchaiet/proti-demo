@@ -85,10 +85,8 @@ export function getSiteOrigin(
     return null;
   }
 
-  const hostname = domain
-    .replace(/^\[([^\]]+)\](?::\d+)?$/, "$1")
-    .replace(/:\d+$/, "")
-    .toLowerCase();
+  const bracketedHost = domain.match(/^\[([^\]]+)\](?::\d+)?$/)?.[1];
+  const hostname = (bracketedHost ?? domain.replace(/:\d+$/, "")).toLowerCase();
 
   const isLocal =
     hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1";

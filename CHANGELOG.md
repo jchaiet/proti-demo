@@ -2,6 +2,29 @@
 
 All notable Proti baseline changes are recorded here.
 
+## v0.9.3 — Routing Correctness & Release Baseline
+
+### Fixed
+
+- Align Search and sitemap Page paths with public routing rules.
+- Prevent reserved-route and locale-prefix conflicts through Studio validation.
+- Correct canonical URL resolution and loopback hostname handling.
+- Seed new homepages with visible starter content.
+- Correct GitHub Actions setup instructions and remove the hardcoded Studio Presentation URL override.
+
+### Improved / Maintenance
+
+- Pin Node 24.19.0 and pnpm 10.34.1 to match CI.
+- Remove the redundant repository archive and obsolete Page resolver.
+- Expand routing, Studio validation and tooling regression coverage.
+- Update architecture, editor and CI documentation.
+
+### Compatibility / Verification
+
+- No dependency upgrades or mandatory content migrations.
+- Local `pnpm verify:all` passed.
+- See [v0.9.3 release notes](docs/releases/v0.9.3.md).
+
 ## v0.9.2 — Developer Onboarding & Repository Maintenance
 
 ### Improved

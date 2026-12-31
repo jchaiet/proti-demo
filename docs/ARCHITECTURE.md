@@ -8,7 +8,7 @@ Proti is a multi-site, multi-locale website starter. **Web** renders public expe
 | ----------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `web/src/app`           | Public routes, metadata, sitemap, robots, API routes                 | `[[...path]]/page.tsx`, `sitemap.ts`, `robots.ts`, `api/`                                        |
 | `web/src/sanity`        | Sanity client, GROQ fragments/queries, fetch and caching             | `client.ts`, `fetch.ts`, `queries/`, `fragments/`                                                |
-| `web/src/cms/resolvers` | Convert CMS documents into route- and component-ready models         | `route.ts`, `page.ts`, `blog.ts`, `author.ts`, `seo.ts`                                          |
+| `web/src/cms/resolvers` | Convert CMS documents into route- and component-ready models         | `route.ts`, `blog.ts`, `author.ts`, `seo.ts`; Page lookup: `web/src/sanity/queries/page.ts`      |
 | `web/src/cms/mappers`   | Map CMS block/card/CTA shapes to Mino UI props                       | `blocks/`, `cards/`, `cta-group.ts`                                                              |
 | `web/src/components`    | Site shell, page templates, block rendering, modals                  | `SiteLayout/`, `BlockRenderer/`, `Blog/`, `Author/`                                              |
 | `studio/schemaTypes`    | Document, block, object, and form schemas and validation             | `documents/`, `blocks/`, `objects/`, `forms/`                                                    |

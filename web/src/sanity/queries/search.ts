@@ -8,6 +8,7 @@ export const SEARCH_SITE_SETTINGS_QUERY = `
     domains,
     canonicalDomain,
     defaultLocale,
+    locales[]{code},
 
     "defaultIndexing":
       coalesce(

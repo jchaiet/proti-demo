@@ -347,6 +347,44 @@ test("verification dry-run succeeds without pnpm, writes, network requests or sn
   });
 });
 
+test("CI uses the pinned toolchain and Studio's tracked production Presentation URL", async () => {
+  const workflow = await fs.readFile(
+    path.join(root, ".github/workflows/ci.yml"),
+    "utf8",
+  );
+  const performanceWorkflow = await fs.readFile(
+    path.join(root, ".github/workflows/performance-budgets.yml"),
+    "utf8",
+  );
+  const manifest = JSON.parse(
+    await fs.readFile(path.join(root, "package.json"), "utf8"),
+  );
+  const nodeVersion = (
+    await fs.readFile(path.join(root, ".nvmrc"), "utf8")
+  ).trim();
+  const pnpmVersion = manifest.packageManager?.match(
+    /^pnpm@(\d+\.\d+\.\d+)$/,
+  )?.[1];
+
+  assert.ok(pnpmVersion, "Pin pnpm in package.json#packageManager");
+  assert.match(nodeVersion, /^\d+\.\d+\.\d+$/);
+  assert.equal(
+    workflow.match(/^\s*PNPM_VERSION:\s*(\S+)\s*$/m)?.[1],
+    pnpmVersion,
+  );
+  assert.equal(
+    workflow.match(/^\s*NODE_VERSION:\s*(\S+)\s*$/m)?.[1],
+    nodeVersion,
+  );
+  assert.ok(performanceWorkflow.includes(`version: ${pnpmVersion}`));
+  assert.ok(performanceWorkflow.includes(`node-version: ${nodeVersion}`));
+  assert.doesNotMatch(
+    workflow,
+    /^\s*SANITY_STUDIO_PREVIEW_URL:/m,
+    "Do not override the tracked Studio production Presentation URL in CI",
+  );
+});
+
 test("developer verification steps reference real scripts and Playwright specs", async () => {
   const { createPlan } = await import("./proti-verify.mjs");
   const rootPackage = JSON.parse(

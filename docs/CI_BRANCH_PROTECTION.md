@@ -60,7 +60,7 @@ pnpm exec next typegen && pnpm exec tsc --noEmit
 
 ### Playwright Smoke
 
-Runs functional browser tests against a production build using Chromium desktop/mobile and Firefox desktop/mobile-width projects. Both Playwright jobs use `http://localhost:3000`, `pnpm exec next start -p 3000`, `PLAYWRIGHT_SKIP_WEBSERVER="0"`, and `E2E_HOME_PATH=/`. Readiness is `/api/health`, while route assertions require published Sanity Site/Home content and a `localhost` Site domain.
+Runs functional browser tests against a production build using Chromium desktop/mobile and Firefox desktop/mobile-width projects. The smoke job uses `http://localhost:3000`, `pnpm exec next start -p 3000`, `PLAYWRIGHT_SKIP_WEBSERVER="0"`, `E2E_HOME_PATH=/`, and `PROTI_VISUAL_FIXTURES="0"`. Readiness is `/api/health`, while route assertions require published Sanity Site/Home content and a `localhost` Site domain.
 
 ### Playwright Visual
 
@@ -71,7 +71,7 @@ chromium-desktop
 chromium-mobile
 ```
 
-Visual regression is now blocking.
+The visual job uses `http://127.0.0.1:3000`, `pnpm exec next start -p 3000 -H 127.0.0.1`, `PLAYWRIGHT_SKIP_WEBSERVER="0"`, and `PROTI_VISUAL_FIXTURES="1"`. It does not require `E2E_HOME_PATH`. Visual regression is blocking.
 
 ## Required Status Checks
 
@@ -159,7 +159,7 @@ Node: 24.19.0
 pnpm: 10.34.1
 ```
 
-Keep local development aligned with CI. A root `.nvmrc` containing `24.19.0` is recommended.
+The root `.nvmrc` pins Node and `package.json#packageManager` pins pnpm to the CI versions. Use an aligned toolchain locally and keep both pins in sync when upgrading CI.
 
 ## pnpm Workspace Cache
 

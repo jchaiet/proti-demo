@@ -20,6 +20,12 @@ type ParentPageDocument = {
   site?: PageReference
   locale?: string
   parent?: PageReference
+  slug?: string
+  isHomepage?: boolean
+  siteRouting?: {
+    defaultLocale?: string
+    locales?: Array<{code?: string}>
+  }
 }
 
 export type PageParentFilterResult =
@@ -100,6 +106,7 @@ export async function validatePageParent(
     })
 
   let depth = 0
+  let rootPage: ParentPageDocument | undefined
 
   while (currentParentId && depth < MAX_PARENT_DEPTH) {
     if (currentId && currentParentId === currentId) {
@@ -113,7 +120,10 @@ export async function validatePageParent(
         ][0]{
           site,
           locale,
-          parent
+          parent,
+          slug,
+          isHomepage,
+          "siteRouting": site->{defaultLocale, locales[]{code}}
         }`,
       {
         parentId: currentParentId,
@@ -132,12 +142,32 @@ export async function validatePageParent(
       return 'Parent Page must use the same Locale.'
     }
 
+    if (parentPage.isHomepage) {
+      return 'A homepage cannot be a Parent Page. Select another Page or remove the Parent.'
+    }
+
+    rootPage = parentPage
     currentParentId = cleanId(parentPage.parent?._ref)
     depth++
   }
 
   if (depth >= MAX_PARENT_DEPTH) {
     return 'Page hierarchy is too deep or contains a circular reference.'
+  }
+
+  // Mirror the public route shapes: Blog descendants and direct Author
+  // children are application-owned routes, while the root listing Pages are valid.
+  if (rootPage?.slug === 'blog' || (rootPage?.slug === 'authors' && depth === 1)) {
+    return 'This Page path is reserved for Blog or Author content. Choose another Parent Page.'
+  }
+
+  if (
+    rootPage?.slug &&
+    rootPage.siteRouting?.defaultLocale === currentLocale &&
+    (rootPage.slug === currentLocale ||
+      rootPage.siteRouting?.locales?.some(({code}) => code === rootPage?.slug))
+  ) {
+    return 'The root Page URL Segment matches a Site Locale. Choose another Parent Page.'
   }
 
   return true
