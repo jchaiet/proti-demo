@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
 
-const script = new URL("./audit-v080-doc-drift.mjs", import.meta.url).pathname;
+const script = new URL("./audit-doc-drift.mjs", import.meta.url).pathname;
 const makeFixture = () => {
   const root = mkdtempSync(join(tmpdir(), "proti-v080-audit-"));
   const write = (filename, text) => {
